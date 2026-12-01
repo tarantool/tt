@@ -50,8 +50,6 @@ func isMasked(version version.Version) bool {
 
 // GetVersionsFromGitRemote returns sorted versions list from specified remote git repo.
 func GetVersionsFromGitRemote(repo string) (version.VersionSlice, error) {
-	versions := version.VersionSlice{}
-
 	if _, err := exec.LookPath("git"); err != nil {
 		return nil, errors.New("'git' is required for 'tt search' to work")
 	}
@@ -61,34 +59,59 @@ func GetVersionsFromGitRemote(repo string) (version.VersionSlice, error) {
 		return nil, fmt.Errorf("failed to get versions from %s: %w", repo, err)
 	}
 
-	lines := strings.Split(strings.TrimSpace(string(output)), "\n")
-
-	// No tags found.
-	if len(lines) == 1 && lines[0] == "" {
-		return versions, nil
+	tags, err := parseLsRemoteTags(string(output))
+	if err != nil {
+		return nil, fmt.Errorf("unexpected Data from %s: %w", repo, err)
 	}
 
-	for _, line := range lines {
-		slashIdx := strings.LastIndex(line, "/")
-		if slashIdx == -1 {
-			return nil, fmt.Errorf("unexpected Data from %s", repo)
-		} else {
-			slashIdx += 1
+	return versionsFromTags(tags, repo == GitRepoTarantool), nil
+}
+
+// parseLsRemoteTags returns the tag names from the output of
+// `git ls-remote --tags --refs`: the refs without the "refs/tags/" prefix.
+func parseLsRemoteTags(output string) ([]string, error) {
+	const tagsPrefix = "refs/tags/"
+
+	tags := []string{}
+	for line := range strings.SplitSeq(strings.TrimSpace(output), "\n") {
+		if line == "" {
+			continue
 		}
-		ver := line[slashIdx:]
-		version, err := version.Parse(ver)
+		_, ref, found := strings.Cut(line, "\t")
+		if !found || !strings.HasPrefix(ref, tagsPrefix) {
+			return nil, fmt.Errorf("unexpected line %q", line)
+		}
+		tags = append(tags, strings.TrimPrefix(ref, tagsPrefix))
+	}
+
+	return tags, nil
+}
+
+// versionsFromTags returns the sorted versions of the release tags among
+// the given tag names. Only a tag directly under "refs/tags/" is a release:
+// a nested one, like the "sdk/v3.0.0" and "sdk/build/v3.0.0" tags of the Go
+// modules of the tt SDK, is skipped like a name that is not a version.
+// The masked versions are skipped if mask is true.
+func versionsFromTags(tags []string, mask bool) version.VersionSlice {
+	versions := version.VersionSlice{}
+
+	for _, tag := range tags {
+		if tag == "" || strings.Contains(tag, "/") {
+			continue
+		}
+		ver, err := version.Parse(tag)
 		if err != nil {
 			continue
 		}
-		if isMasked(version) && repo == GitRepoTarantool {
+		if mask && isMasked(ver) {
 			continue
 		}
-		versions = append(versions, version)
+		versions = append(versions, ver)
 	}
 
-	sort.Stable(version.VersionSlice(versions))
+	sort.Stable(versions)
 
-	return versions, nil
+	return versions
 }
 
 // GetCommitFromGitLocal returns hash or pr/ID info from specified local git repo.
@@ -151,8 +174,6 @@ func GetCommitFromGitRemote(repo, input string) (string, error) {
 
 // GetVersionsFromGitLocal returns sorted versions list from specified local git repo.
 func GetVersionsFromGitLocal(repo string) (version.VersionSlice, error) {
-	versions := version.VersionSlice{}
-
 	if _, err := exec.LookPath("git"); err != nil {
 		return nil, errors.New("'git' is required for 'tt search' to work")
 	}
@@ -162,27 +183,9 @@ func GetVersionsFromGitLocal(repo string) (version.VersionSlice, error) {
 		return nil, fmt.Errorf("failed to get versions from %s: %w", repo, err)
 	}
 
-	lines := strings.Split(strings.TrimSpace(string(output)), "\n")
+	tags := strings.Split(strings.TrimSpace(string(output)), "\n")
 
-	// No tags found.
-	if len(lines) == 1 && lines[0] == "" {
-		return versions, nil
-	}
-
-	for _, line := range lines {
-		version, err := version.Parse(line)
-		if err != nil {
-			continue
-		}
-		if isMasked(version) && strings.Contains(repo, "tarantool") {
-			continue
-		}
-		versions = append(versions, version)
-	}
-
-	sort.Stable(versions)
-
-	return versions, nil
+	return versionsFromTags(tags, strings.Contains(repo, "tarantool")), nil
 }
 
 // searchVersionsGit handles searching versions from a remote Git repository.

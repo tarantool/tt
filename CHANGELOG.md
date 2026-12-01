@@ -13,6 +13,11 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Fixed
 
+- `tt search tt` and `tt install tt` take only the release tags of the
+  repository. The tags of the Go modules of tt 3, like `sdk/v3.0.0` and
+  `sdk/build/v3.0.0`, were read as one more `v3.0.0`, so `tt search tt`
+  listed 3.0.0 ten times and before the `v3.0.0` tag itself existed.
+
 ## [2.16.0] - 2026-12-01
 
 This release restores support for Linux amd64 CPUs without AVX2 and fixes
