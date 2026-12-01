@@ -40,9 +40,11 @@ var datetimeTexts = []string{
 	"2024-11-14T14:02:36.1234567890Z", "1970-01-01T00:00:00 Etc/GMT+12",
 }
 
-// rfc3339 is the grammar of a date-time of RFC 3339.
+// rfc3339 is the grammar of a date-time of RFC 3339. The minutes of its
+// offset are 00-59: time.Parse also reads +00:60 as +01:00, while
+// datetime.parse of Tarantool stops before such an offset.
 var rfc3339 = regexp.MustCompile(
-	`^\d{4}-\d\d-\d\d[Tt]\d\d:\d\d:\d\d(\.\d+)?([Zz]|[+-]\d\d:\d\d)$`)
+	`^\d{4}-\d\d-\d\d[Tt]\d\d:\d\d:\d\d(\.\d+)?([Zz]|[+-]\d\d:[0-5]\d)$`)
 
 // rfc3339Fraction finds the fraction of a second of an RFC 3339 text.
 var rfc3339Fraction = regexp.MustCompile(`:\d\d[.,](\d*)`)
