@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [3.0.0] - 2026-12-02
+
+The first stable release of tt 3. The watchdog of an instance publishes its
+state, and the PID `tt instance status` shows is the one of the process it
+runs. `tt coredump`, a standard module now, packs, lists and inspects the
+crashes of the instances. `tt data cat` and `tt data play` read snapshots,
+write-ahead logs and vinyl runs. A project builds offline from a mirror
+`tt package download` makes, and `--target` builds and packs it for another
+platform. `c` and `lua-c` builds take C++ and pkg-config and compile only
+what changed, `cmake` and `zig` backends join `cargo`, and a package is
+released as a rock too, `tt package pack --format rock` and `rock-src`.
+TCM runs as an instance of its project. The SDK goes with the release:
+the paths of its modules gain the major version,
+`github.com/tarantool/tt/sdk` is `github.com/tarantool/tt/sdk/v3` now, and
+every module of it is tagged `sdk/v3.0.0` and `sdk/<name>/v3.0.0`. tt 3 is
+for new installations: a project of tt 2 is built anew rather than moved in
+place.
+
 ### Added
 
 - The watchdog of an instance publishes its live state in `watchdog.json`
