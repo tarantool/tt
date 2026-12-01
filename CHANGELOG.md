@@ -1171,6 +1171,17 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Changed
 
+- Breaking: the module paths of the SDK carry its major version, as Go
+  wants of a module released with v3 tags: `github.com/tarantool/tt/sdk` is
+  `github.com/tarantool/tt/sdk/v3`, and `github.com/tarantool/tt/sdk/<name>`
+  is `github.com/tarantool/tt/sdk/<name>/v3`, for `backup`, `build`,
+  `cluster`, `connect`, `dial`, `fetch`, `integrity` and `tuple`; a package
+  inside a module follows it, `github.com/tarantool/tt/sdk/v3/log`. The
+  directories stay where they are, and the modules are tagged
+  `sdk/vX.Y.Z` and `sdk/<name>/vX.Y.Z` with the release of tt they belong
+  to. A module written against the SDK of an alpha imports the old paths
+  and does not build until it moves its imports and its go.mod to the new
+  ones.
 - Breaking: the PID `tt instance status` shows, in the `PID` column and as
   `pid` of `-o json` and `-o yaml`, is the PID of the process the watchdog
   of the instance runs - tarantool, the program of an external process or

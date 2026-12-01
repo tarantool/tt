@@ -12,8 +12,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	sdkbuild "github.com/tarantool/tt/sdk/build"
-	"github.com/tarantool/tt/sdk/build/buildtest"
+	sdkbuild "github.com/tarantool/tt/sdk/build/v3"
+	"github.com/tarantool/tt/sdk/build/v3/buildtest"
 )
 
 // The projects of the cases of exportCases of the backends that compile,

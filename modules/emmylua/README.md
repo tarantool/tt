@@ -8,7 +8,7 @@ the table of modules it hands to the core.
 
 This directory is a Go module of its own,
 `github.com/tarantool/tt/modules/emmylua`. Its `go.mod` requires the tt SDK
-(`github.com/tarantool/tt/sdk` and `github.com/tarantool/tt/sdk/fetch`) and
+(`github.com/tarantool/tt/sdk/v3` and `github.com/tarantool/tt/sdk/fetch/v3`) and
 never tt's root module, so the compiler refuses any import of tt's
 internals: the SDK is all the module sees. Inside the tt repository the SDK
 modules come from their directories through `replace`.

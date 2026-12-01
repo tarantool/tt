@@ -11,8 +11,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/tarantool/tt/sdk/log/logtest"
-	"github.com/tarantool/tt/sdk/output"
+	"github.com/tarantool/tt/sdk/v3/log/logtest"
+	"github.com/tarantool/tt/sdk/v3/output"
 )
 
 // TestReadTail pins the cut of a log: the whole of a short one, and the end

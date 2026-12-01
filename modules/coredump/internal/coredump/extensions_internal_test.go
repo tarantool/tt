@@ -14,8 +14,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/tarantool/tt/sdk/fetch"
-	"github.com/tarantool/tt/sdk/log/logtest"
+	"github.com/tarantool/tt/sdk/fetch/v3"
+	"github.com/tarantool/tt/sdk/v3/log/logtest"
 )
 
 // The LuaJIT of the fake GitHub, at the commits and tags of

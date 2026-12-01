@@ -6,8 +6,8 @@ import (
 	"runtime"
 
 	"github.com/spf13/cobra"
-	"github.com/tarantool/tt/sdk/bundle"
-	"github.com/tarantool/tt/sdk/log"
+	"github.com/tarantool/tt/sdk/v3/bundle"
+	"github.com/tarantool/tt/sdk/v3/log"
 
 	manifestrocks "github.com/tarantool/tt/v3/cli/manifest/rocks"
 	"github.com/tarantool/tt/v3/cli/manifest/runtimepin"

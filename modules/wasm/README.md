@@ -14,7 +14,7 @@ and checks no `.wasm` file.
 
 This directory is a Go module of its own,
 `github.com/tarantool/tt/modules/wasm`. Its `go.mod` requires the tt SDK
-(`github.com/tarantool/tt/sdk`, `sdk/build` and `sdk/fetch`) and never tt's
+(`github.com/tarantool/tt/sdk/v3`, `sdk/build` and `sdk/fetch`) and never tt's
 root module, so the compiler refuses any import of tt's internals: the SDK
 is all the module sees. Inside the tt repository the SDK modules come from
 their directories through `replace`.

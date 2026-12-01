@@ -15,7 +15,7 @@ module, a Go module compiled into a
 `shell`, `c`, `lua-c`, `cargo`, `cmake`, `go` and `zig` - are the standard
 module `build`, in `modules/build` of the repository of tt. They are
 written against the same contract as the backend of any other module,
-`github.com/tarantool/tt/sdk/build`, and they are examples of every kind of
+`github.com/tarantool/tt/sdk/build/v3`, and they are examples of every kind of
 backend.
 
 This page writes a backend from scratch, `template`. It renders a template
@@ -31,9 +31,9 @@ The SDK is alpha: its API may change in any release of tt.
 ```sh
 mkdir tt-template && cd tt-template
 go mod init example.com/tt-template
-go get github.com/tarantool/tt/sdk@<commit> \
-    github.com/tarantool/tt/sdk/build@<commit> \
-    github.com/tarantool/tt/sdk/connect@<commit>
+go get github.com/tarantool/tt/sdk/v3@<commit> \
+    github.com/tarantool/tt/sdk/build/v3@<commit> \
+    github.com/tarantool/tt/sdk/connect/v3@<commit>
 go get github.com/stretchr/testify
 ```
 
@@ -75,7 +75,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/tarantool/tt/sdk/build"
+	"github.com/tarantool/tt/sdk/build/v3"
 )
 
 // Name is the name of the backend: backend = "template" in a build block.
@@ -472,7 +472,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/tarantool/tt/sdk/build"
+	"github.com/tarantool/tt/sdk/build/v3"
 )
 
 // RenderConfig are the fields of a render build block.
@@ -1143,8 +1143,8 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/tarantool/tt/sdk"
-	"github.com/tarantool/tt/sdk/build"
+	"github.com/tarantool/tt/sdk/v3"
+	"github.com/tarantool/tt/sdk/build/v3"
 )
 
 // New is the constructor of the module: the template and render backends
@@ -1205,8 +1205,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	template "example.com/tt-template"
-	"github.com/tarantool/tt/sdk/build"
-	"github.com/tarantool/tt/sdk/build/buildtest"
+	"github.com/tarantool/tt/sdk/build/v3"
+	"github.com/tarantool/tt/sdk/build/v3/buildtest"
 )
 
 // component is the component the tests build.

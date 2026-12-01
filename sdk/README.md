@@ -9,15 +9,15 @@ Each directory is a separate Go module:
 
 | Directory        | Module path                              |
 |------------------|------------------------------------------|
-| `sdk`            | `github.com/tarantool/tt/sdk`            |
-| `sdk/connect`    | `github.com/tarantool/tt/sdk/connect`    |
-| `sdk/dial`       | `github.com/tarantool/tt/sdk/dial`       |
-| `sdk/cluster`    | `github.com/tarantool/tt/sdk/cluster`    |
-| `sdk/integrity`  | `github.com/tarantool/tt/sdk/integrity`  |
-| `sdk/backup`     | `github.com/tarantool/tt/sdk/backup`     |
-| `sdk/tuple`      | `github.com/tarantool/tt/sdk/tuple`      |
-| `sdk/fetch`      | `github.com/tarantool/tt/sdk/fetch`      |
-| `sdk/build`      | `github.com/tarantool/tt/sdk/build`      |
+| `sdk`            | `github.com/tarantool/tt/sdk/v3`            |
+| `sdk/connect`    | `github.com/tarantool/tt/sdk/connect/v3`    |
+| `sdk/dial`       | `github.com/tarantool/tt/sdk/dial/v3`       |
+| `sdk/cluster`    | `github.com/tarantool/tt/sdk/cluster/v3`    |
+| `sdk/integrity`  | `github.com/tarantool/tt/sdk/integrity/v3`  |
+| `sdk/backup`     | `github.com/tarantool/tt/sdk/backup/v3`     |
+| `sdk/tuple`      | `github.com/tarantool/tt/sdk/tuple/v3`      |
+| `sdk/fetch`      | `github.com/tarantool/tt/sdk/fetch/v3`      |
+| `sdk/build`      | `github.com/tarantool/tt/sdk/build/v3`      |
 
 - `connect` parses connection strings and URIs and resolves credentials.
 - `dial` builds Tarantool dialers for the plain and SSL transports.
@@ -75,13 +75,13 @@ Each directory is a separate Go module:
 
 ## Contract module
 
-`github.com/tarantool/tt/sdk`, rooted at `sdk/` itself, is the contract
+`github.com/tarantool/tt/sdk/v3`, rooted at `sdk/` itself, is the contract
 between tt and its modules. The nested `connect`, `dial`, `cluster`,
 `integrity`, `backup`, `tuple`, `fetch` and `build` are not part of it:
 each has its own `go.mod`. It depends on the standard library,
 `github.com/spf13/cobra`, `github.com/spf13/pflag`, the core package of
 `github.com/tarantool/go-config/v2` (not its Tarantool builder),
-`github.com/tarantool/tt/sdk/connect` and `github.com/tarantool/tt/sdk/build`,
+`github.com/tarantool/tt/sdk/connect/v3` and `github.com/tarantool/tt/sdk/build/v3`,
 whose types appear in it (testify for its tests);
 `sdk/formatter` adds `github.com/jedib0t/go-pretty`, `go.yaml.in/yaml/v3` and
 `go.yaml.in/yaml/v2`,
@@ -339,8 +339,8 @@ commit of tt, every one it uses at the same commit, and `sdk/build` and
 placeholder:
 
 ```sh
-go get github.com/tarantool/tt/sdk@<commit> github.com/tarantool/tt/sdk/build@<commit> \
-    github.com/tarantool/tt/sdk/connect@<commit>
+go get github.com/tarantool/tt/sdk/v3@<commit> github.com/tarantool/tt/sdk/build/v3@<commit> \
+    github.com/tarantool/tt/sdk/connect/v3@<commit>
 ```
 
 The distribution build builds every module on the SDK at the commit of its

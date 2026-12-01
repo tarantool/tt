@@ -94,7 +94,7 @@ type ConnectOptions struct {
 // takes and returns is the same over either: a command does not know, and
 // need not, which one it has.
 //
-// Only the core and [github.com/tarantool/tt/sdk/sdktest] implement Conn, as
+// Only the core and [github.com/tarantool/tt/sdk/v3/sdktest] implement Conn, as
 // they implement Services: methods may be added to it in a minor release of
 // the SDK. A Conn is safe for concurrent use.
 type Conn interface {

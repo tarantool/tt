@@ -10,7 +10,7 @@ import (
 	"strings"
 	"text/template"
 
-	"github.com/tarantool/tt/sdk/build"
+	"github.com/tarantool/tt/sdk/build/v3"
 )
 
 // This file is the build of zig without tt (build.Exporter): a script of sh

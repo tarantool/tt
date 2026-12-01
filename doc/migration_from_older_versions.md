@@ -494,7 +494,7 @@ For Go code that imports tt:
 
 - The module path is `github.com/tarantool/tt/v3`.
 - `lib/cluster`, `lib/connect`, `lib/dial` and `lib/integrity` have moved to
-  `github.com/tarantool/tt/sdk/cluster`, `sdk/connect`, `sdk/dial` and
+  `github.com/tarantool/tt/sdk/cluster/v3`, `sdk/connect`, `sdk/dial` and
   `sdk/integrity`. Each is a separate module with an alpha API.
 - `InjectedCmds` from `cli/cmd` is removed. A distribution adds commands as tt
   modules and selects its integrity provider with `core.WithIntegrity`. See

@@ -17,9 +17,9 @@ The SDK is alpha: its API may change in any release of tt.
 ```sh
 mkdir tt-probe && cd tt-probe
 go mod init example.com/tt-probe
-go get github.com/tarantool/tt/sdk@9997ea8b \
-    github.com/tarantool/tt/sdk/connect@9997ea8b \
-    github.com/tarantool/tt/sdk/dial@9997ea8b
+go get github.com/tarantool/tt/sdk/v3@9997ea8b \
+    github.com/tarantool/tt/sdk/connect/v3@9997ea8b \
+    github.com/tarantool/tt/sdk/dial/v3@9997ea8b
 go get github.com/tarantool/go-tarantool/v3 github.com/stretchr/testify
 ```
 
@@ -30,9 +30,9 @@ at a commit of tt instead, which Go turns into a pseudo-version:
 
 ```text
 require (
-	github.com/tarantool/tt/sdk v0.0.0-20261105160839-9997ea8b6840
-	github.com/tarantool/tt/sdk/connect v0.0.0-20261105160839-9997ea8b6840
-	github.com/tarantool/tt/sdk/dial v0.0.0-20261105160839-9997ea8b6840
+	github.com/tarantool/tt/sdk/v3 v0.0.0-20261105160839-9997ea8b6840
+	github.com/tarantool/tt/sdk/connect/v3 v0.0.0-20261105160839-9997ea8b6840
+	github.com/tarantool/tt/sdk/dial/v3 v0.0.0-20261105160839-9997ea8b6840
 )
 ```
 
@@ -46,7 +46,7 @@ alone fails with `unknown revision sdk/connect/v0.0.0-0`. A placeholder
 sorts below every pseudo-version, so the commit given to `go get` takes its
 place. `sdk/cluster` has two such placeholders, for `sdk/connect` and
 `sdk/dial`. After `v3.0.0-alpha.2`, `sdk` requires `sdk/build` at a
-placeholder too: give `github.com/tarantool/tt/sdk/build@<commit>` as well.
+placeholder too: give `github.com/tarantool/tt/sdk/build/v3@<commit>` as well.
 
 The distribution build does not use these versions: it builds every module
 on the SDK at the commit of its core, whatever the module's `go.mod`
@@ -68,7 +68,7 @@ package probe
 import (
 	"github.com/spf13/cobra"
 
-	"github.com/tarantool/tt/sdk"
+	"github.com/tarantool/tt/sdk/v3"
 )
 
 // New is the constructor of the module. It declares the commands and
@@ -101,7 +101,7 @@ A module that provides build backends as well, for the `backend` of a
 component's build block, or checks of the files of a package, has an `sdk.ModuleConstructor` instead,
 `func(sdk.Services) sdk.Module`: the `sdk.Module` it returns holds its
 `Commands`, its `Backends` and the `FileChecks` of the files of a package,
-of `github.com/tarantool/tt/sdk/build`. tt calls it as it calls an
+of `github.com/tarantool/tt/sdk/build/v3`. tt calls it as it calls an
 `sdk.Constructor`, and a distribution lists either kind the same way.
 
 A `Mount` is a command and the path of its parent: `""` is the root,
@@ -122,8 +122,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/tarantool/tt/sdk"
-	"github.com/tarantool/tt/sdk/output"
+	"github.com/tarantool/tt/sdk/v3"
+	"github.com/tarantool/tt/sdk/v3/output"
 )
 
 // instancesResult is the result of tt probe instances. Its fields are what
@@ -233,10 +233,10 @@ import (
 	goconfig "github.com/tarantool/go-config/v2"
 	"github.com/tarantool/go-tarantool/v3"
 
-	"github.com/tarantool/tt/sdk"
-	"github.com/tarantool/tt/sdk/connect"
-	"github.com/tarantool/tt/sdk/dial"
-	"github.com/tarantool/tt/sdk/log"
+	"github.com/tarantool/tt/sdk/v3"
+	"github.com/tarantool/tt/sdk/connect/v3"
+	"github.com/tarantool/tt/sdk/dial/v3"
+	"github.com/tarantool/tt/sdk/v3/log"
 )
 
 // timeout bounds the connection and each request.
@@ -469,10 +469,10 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/tarantool/go-tarantool/v3"
 
-	"github.com/tarantool/tt/sdk"
-	"github.com/tarantool/tt/sdk/connect"
-	"github.com/tarantool/tt/sdk/log"
-	"github.com/tarantool/tt/sdk/output"
+	"github.com/tarantool/tt/sdk/v3"
+	"github.com/tarantool/tt/sdk/connect/v3"
+	"github.com/tarantool/tt/sdk/v3/log"
+	"github.com/tarantool/tt/sdk/v3/output"
 )
 
 // errCancelled is a snapshot the user did not confirm.
@@ -621,7 +621,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/tarantool/tt/sdk"
+	"github.com/tarantool/tt/sdk/v3"
 )
 
 func newScaffoldCmd(services sdk.Services) *cobra.Command {
@@ -784,7 +784,7 @@ project.
 it: the LuaRocks manifests and `tt-rocks-index.json`, as
 `tt package index` writes them. A module that packs rocks for others serves
 them so. A program or a tool a module writes, unpacked from an archive say,
-goes through `github.com/tarantool/tt/sdk/execfile`, which writes it with no
+goes through `github.com/tarantool/tt/sdk/v3/execfile`, which writes it with no
 fork of tt in between, so that it can be started at once while tt starts
 other processes.
 
@@ -830,7 +830,7 @@ func TestScaffold(t *testing.T) {
 A module may build the components of a tt package as well: a component
 whose build block says `backend = "template"` is built by the backend named
 `template` that the module provides, a `build.Backend` of
-`github.com/tarantool/tt/sdk/build` among the `Backends` of its
+`github.com/tarantool/tt/sdk/build/v3` among the `Backends` of its
 `sdk.Module`. A module may also check the files of every package tt builds,
 whatever backend made them, with a `build.FileCheck` among its
 `FileChecks`. The backends of tt are a module too, the standard module
@@ -857,8 +857,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"example.com/tt-probe"
-	"github.com/tarantool/tt/sdk"
-	"github.com/tarantool/tt/sdk/sdktest"
+	"github.com/tarantool/tt/sdk/v3"
+	"github.com/tarantool/tt/sdk/v3/sdktest"
 )
 
 // cluster is the cluster configuration of the application "app": nothing
@@ -1061,15 +1061,15 @@ replace (
 	github.com/tarantool/tt/modules/coredump => ../tt/modules/coredump
 	github.com/tarantool/tt/modules/emmylua => ../tt/modules/emmylua
 	github.com/tarantool/tt/modules/wasm => ../tt/modules/wasm
-	github.com/tarantool/tt/sdk => ../tt/sdk
-	github.com/tarantool/tt/sdk/backup => ../tt/sdk/backup
-	github.com/tarantool/tt/sdk/build => ../tt/sdk/build
-	github.com/tarantool/tt/sdk/cluster => ../tt/sdk/cluster
-	github.com/tarantool/tt/sdk/connect => ../tt/sdk/connect
-	github.com/tarantool/tt/sdk/dial => ../tt/sdk/dial
-	github.com/tarantool/tt/sdk/fetch => ../tt/sdk/fetch
-	github.com/tarantool/tt/sdk/integrity => ../tt/sdk/integrity
-	github.com/tarantool/tt/sdk/tuple => ../tt/sdk/tuple
+	github.com/tarantool/tt/sdk/v3 => ../tt/sdk
+	github.com/tarantool/tt/sdk/backup/v3 => ../tt/sdk/backup
+	github.com/tarantool/tt/sdk/build/v3 => ../tt/sdk/build
+	github.com/tarantool/tt/sdk/cluster/v3 => ../tt/sdk/cluster
+	github.com/tarantool/tt/sdk/connect/v3 => ../tt/sdk/connect
+	github.com/tarantool/tt/sdk/dial/v3 => ../tt/sdk/dial
+	github.com/tarantool/tt/sdk/fetch/v3 => ../tt/sdk/fetch
+	github.com/tarantool/tt/sdk/integrity/v3 => ../tt/sdk/integrity
+	github.com/tarantool/tt/sdk/tuple/v3 => ../tt/sdk/tuple
 	github.com/tarantool/tt/v3 => ../tt
 )
 ```
@@ -1106,10 +1106,10 @@ $ cd ../dist
 $ tt binary workspace --remove
 /home/me/src/tt-probe/go.work
 $ cd ../tt-probe
-$ go get github.com/tarantool/tt/sdk@<commit> \
-    github.com/tarantool/tt/sdk/build@<commit> \
-    github.com/tarantool/tt/sdk/connect@<commit> \
-    github.com/tarantool/tt/sdk/dial@<commit>
+$ go get github.com/tarantool/tt/sdk/v3@<commit> \
+    github.com/tarantool/tt/sdk/build/v3@<commit> \
+    github.com/tarantool/tt/sdk/connect/v3@<commit> \
+    github.com/tarantool/tt/sdk/dial/v3@<commit>
 $ go mod tidy
 $ go test ./...
 ok  	example.com/tt-probe	0.005s
@@ -1129,7 +1129,7 @@ and `go get` looks the version up even in a workspace, which fails before
 the push. Require the placeholder by hand until then:
 
 ```sh
-go mod edit -require=github.com/tarantool/tt/sdk/build@v0.0.0-0
+go mod edit -require=github.com/tarantool/tt/sdk/build/v3@v0.0.0-0
 ```
 
 The `go get` of step 4 puts the commit in its place.
@@ -1155,15 +1155,15 @@ go work edit \
     -replace github.com/tarantool/tt/modules/coredump=../tt/modules/coredump \
     -replace github.com/tarantool/tt/modules/emmylua=../tt/modules/emmylua \
     -replace github.com/tarantool/tt/modules/wasm=../tt/modules/wasm \
-    -replace github.com/tarantool/tt/sdk=../tt/sdk \
-    -replace github.com/tarantool/tt/sdk/backup=../tt/sdk/backup \
-    -replace github.com/tarantool/tt/sdk/build=../tt/sdk/build \
-    -replace github.com/tarantool/tt/sdk/cluster=../tt/sdk/cluster \
-    -replace github.com/tarantool/tt/sdk/connect=../tt/sdk/connect \
-    -replace github.com/tarantool/tt/sdk/dial=../tt/sdk/dial \
-    -replace github.com/tarantool/tt/sdk/fetch=../tt/sdk/fetch \
-    -replace github.com/tarantool/tt/sdk/integrity=../tt/sdk/integrity \
-    -replace github.com/tarantool/tt/sdk/tuple=../tt/sdk/tuple
+    -replace github.com/tarantool/tt/sdk/v3=../tt/sdk \
+    -replace github.com/tarantool/tt/sdk/backup/v3=../tt/sdk/backup \
+    -replace github.com/tarantool/tt/sdk/build/v3=../tt/sdk/build \
+    -replace github.com/tarantool/tt/sdk/cluster/v3=../tt/sdk/cluster \
+    -replace github.com/tarantool/tt/sdk/connect/v3=../tt/sdk/connect \
+    -replace github.com/tarantool/tt/sdk/dial/v3=../tt/sdk/dial \
+    -replace github.com/tarantool/tt/sdk/fetch/v3=../tt/sdk/fetch \
+    -replace github.com/tarantool/tt/sdk/integrity/v3=../tt/sdk/integrity \
+    -replace github.com/tarantool/tt/sdk/tuple/v3=../tt/sdk/tuple
 ```
 
 `go work use ../tt/sdk ...` instead of the replacements works only while
