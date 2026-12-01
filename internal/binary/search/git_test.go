@@ -10,6 +10,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/tarantool/tt/v3/cli/version"
+	"github.com/tarantool/tt/v3/internal/binary"
 	"github.com/tarantool/tt/v3/internal/binary/search"
 )
 
@@ -154,4 +156,68 @@ func TestGetCommitFromGitLocal(t *testing.T) {
 
 	_, err = search.GetCommitFromGitLocal(clone, "master")
 	require.ErrorContains(t, err, "failed to find commit master")
+}
+
+// versionStrings returns the versions as their tags name them.
+func versionStrings(versions version.VersionSlice) []string {
+	strs := make([]string, 0, len(versions))
+
+	for _, ver := range versions {
+		strs = append(strs, ver.Str)
+	}
+
+	return strs
+}
+
+// TestGetVersionsFromGitSkipsSDKTags checks that the tags of the SDK of tt,
+// sdk/vX.Y.Z and sdk/<name>/vX.Y.Z, are no versions of tt: they list no
+// version twice and none before the tag of tt exists.
+func TestGetVersionsFromGitSkipsSDKTags(t *testing.T) {
+	isolateGit(t)
+
+	dir := t.TempDir()
+	git(t, dir, "init", "-q")
+	emptyCommit(t, dir, "Release 2.9.0.")
+	git(t, dir, "tag", "-a", "v2.9.0", "-m", "v2.9.0")
+	emptyCommit(t, dir, "Release 3.0.0.")
+
+	// The SDK is released first: the commit has its tags and not that of tt.
+	git(t, dir, "tag", "-a", "sdk/v3.0.0", "-m", "sdk/v3.0.0")
+	git(t, dir, "tag", "-a", "sdk/build/v3.0.0", "-m", "sdk/build/v3.0.0")
+
+	versions, err := search.GetVersionsFromGitRemote("file://" + dir)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"v2.9.0"}, versionStrings(versions))
+
+	versions, err = search.GetVersionsFromGitLocal(dir, binary.ProgramTt)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"v2.9.0"}, versionStrings(versions))
+
+	git(t, dir, "tag", "-a", "v3.0.0", "-m", "v3.0.0")
+
+	versions, err = search.GetVersionsFromGitRemote("file://" + dir)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"v2.9.0", "v3.0.0"}, versionStrings(versions))
+
+	versions, err = search.GetVersionsFromGitLocal(dir, binary.ProgramTt)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"v2.9.0", "v3.0.0"}, versionStrings(versions))
+}
+
+// TestGetVersionsFromGitNoTags checks that a repository without tags has no
+// versions.
+func TestGetVersionsFromGitNoTags(t *testing.T) {
+	isolateGit(t)
+
+	dir := t.TempDir()
+	git(t, dir, "init", "-q")
+	emptyCommit(t, dir, "First.")
+
+	versions, err := search.GetVersionsFromGitRemote("file://" + dir)
+	require.NoError(t, err)
+	assert.Empty(t, versions)
+
+	versions, err = search.GetVersionsFromGitLocal(dir, binary.ProgramTt)
+	require.NoError(t, err)
+	assert.Empty(t, versions)
 }

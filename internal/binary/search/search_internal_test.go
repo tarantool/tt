@@ -57,6 +57,54 @@ func TestReleaseTags(t *testing.T) {
 	assert.Equal(t, names(versions), names(releaseTags(versions, true)))
 }
 
+// TestParseRemoteTags checks that git ls-remote --tags --refs output gives
+// the names after refs/tags/, those of the SDK with their slashes, and that
+// a line of another shape is an error.
+func TestParseRemoteTags(t *testing.T) {
+	tags, err := parseRemoteTags("1111\trefs/tags/v2.9.0\n" +
+		"2222\trefs/tags/sdk/build/v3.0.0\n" +
+		"3333\trefs/tags/sdk/v3.0.0\n" +
+		"4444\trefs/tags/v3.0.0\n")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"v2.9.0", "sdk/build/v3.0.0", "sdk/v3.0.0", "v3.0.0"}, tags)
+
+	tags, err = parseRemoteTags("")
+	require.NoError(t, err)
+	assert.Empty(t, tags)
+
+	_, err = parseRemoteTags("1111\trefs/heads/master\n")
+	require.ErrorIs(t, err, errUnexpectedDataFrom)
+
+	_, err = parseRemoteTags("garbage\n")
+	require.ErrorIs(t, err, errUnexpectedDataFrom)
+}
+
+// TestTagVersions checks that only a tag without a slash is a version: the
+// tags of the SDK are not, even when the name after their last slash is.
+func TestTagVersions(t *testing.T) {
+	names := func(found version.VersionSlice) []string {
+		result := make([]string, 0, len(found))
+		for _, ver := range found {
+			result = append(result, ver.Str)
+		}
+
+		return result
+	}
+
+	tags := []string{
+		"v3.0.0", "sdk/build/v3.0.0", "sdk/v3.0.0", "sdk/build/v3.1.0", "v2.9.0",
+		"not-a-version", "v3.0.0-rc.1",
+	}
+
+	assert.Equal(t, []string{"v2.9.0", "v3.0.0-rc.1", "v3.0.0"},
+		names(tagVersions(tags, func(version.Version) bool { return false })))
+
+	assert.Equal(t, []string{"v3.0.0-rc.1", "v3.0.0"},
+		names(tagVersions(tags, func(ver version.Version) bool { return ver.Major < 3 })))
+
+	assert.Empty(t, tagVersions(nil, func(version.Version) bool { return false }))
+}
+
 func TestNewSearchCtx(t *testing.T) {
 	got := NewSearchCtx()
 	assert.Equal(t, SearchRelease, got.Filter)

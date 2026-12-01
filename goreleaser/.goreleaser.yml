@@ -2,6 +2,15 @@
 version: 2
 project_name: tt
 dist: dist/default
+# The tags of the SDK, sdk/vX.Y.Z and sdk/<name>/vX.Y.Z, are put on the commit
+# of a release before its tag. git describe, which finds the tag of a commit
+# past one, takes one of them, annotated and newer, over the tag of tt; each
+# entry is passed to it as --exclude, a glob. GoReleaser compares the tags on
+# the commit itself with the entries as they are, so a commit with the tags of
+# the SDK and none of tt yet is left to GORELEASER_CURRENT_TAG (_build.yml).
+git:
+  ignore_tags:
+    - 'sdk/*'
 env:
   - GO111MODULE=on
 before:
