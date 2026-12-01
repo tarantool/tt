@@ -13,6 +13,14 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Fixed
 
+## [2.16.0] - 2026-12-01
+
+This release restores support for Linux amd64 CPUs without AVX2 and fixes
+binary rocks on Apple Silicon. It also updates Go and several dependencies
+to address known vulnerabilities.
+
+### Fixed
+
 - The linux amd64 binaries and packages run on CPUs without AVX2 again.
   2.15.2 was built against glibc and OpenSSL compiled for x86-64-v3, so
   it required a Haswell or newer CPU and crashed with SIGILL at start on
@@ -23,7 +31,12 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   `/bin/sh`, an x86_64 one, so `tt rocks` refused a rock built on the host
   with `Incompatible architecture macosx-aarch64`, looked for
   `macosx-x86_64` rocks on the servers and packed rocks under that name.
-  The platform now comes from tt itself.
+  The platform now comes from tt itself (#1501).
+
+### Security
+
+- Updated Go to 1.26.10 and Go dependencies to address known
+  vulnerabilities (#1394).
 
 ## [2.15.2] - 2026-10-22
 
