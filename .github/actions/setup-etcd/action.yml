@@ -23,11 +23,20 @@ runs:
         OS_NAME="$(uname | tr '[:upper:]' '[:lower:]')"
         ARCH=$(uname -m | awk '{print ($0 == "x86_64")?"amd64":"arm64"}')
         FILENAME="etcd-${ETCD_VER}-${OS_NAME}-${ARCH}"
+        # GitHub at times answers a release download with an error page,
+        # after minutes of no data: fail on it and on a stalled transfer, and
+        # try again, rather than unpack the page.
+        download() {
+          curl --fail --location --silent --show-error \
+            --retry 5 --retry-delay 10 --retry-all-errors \
+            --connect-timeout 30 --speed-limit 1024 --speed-time 30 \
+            "$1" -o "$2"
+        }
         if [ "${OS_NAME}" == "linux" ]; then
-          curl -L "${BASE_URL}/${ETCD_VER}/${FILENAME}.tar.gz" -o "${INSTALL_PREFIX}/${FILENAME}.tar.gz"
+          download "${BASE_URL}/${ETCD_VER}/${FILENAME}.tar.gz" "${INSTALL_PREFIX}/${FILENAME}.tar.gz"
           tar xvzf "${INSTALL_PREFIX}/${FILENAME}.tar.gz" -C "${INSTALL_PREFIX}" --strip-components=1
         elif [[ "${OS_NAME}" == "darwin" ]]; then
-          curl -L "${BASE_URL}/${ETCD_VER}/${FILENAME}.zip" -o "${INSTALL_PREFIX}/${FILENAME}.zip"
+          download "${BASE_URL}/${ETCD_VER}/${FILENAME}.zip" "${INSTALL_PREFIX}/${FILENAME}.zip"
           unzip "${INSTALL_PREFIX}/${FILENAME}.zip" -d "${INSTALL_PREFIX}"
           ln -s "${INSTALL_PREFIX}/${FILENAME}/etcd" "${INSTALL_PREFIX}/etcd"
           ln -s "${INSTALL_PREFIX}/${FILENAME}/etcdctl" "${INSTALL_PREFIX}/etcdctl"
