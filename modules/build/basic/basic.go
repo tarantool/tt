@@ -13,7 +13,7 @@
 // package of make and shell builds under LuaRocks as under tt.
 //
 // The package depends on the standard library and the contract of a build
-// backend (github.com/tarantool/tt/sdk/build) only.
+// backend (github.com/tarantool/tt/sdk/build/v3) only.
 package basic
 
 import (
@@ -25,7 +25,7 @@ import (
 	"strings"
 	"text/template"
 
-	"github.com/tarantool/tt/sdk/build"
+	"github.com/tarantool/tt/sdk/build/v3"
 )
 
 const (

@@ -14,10 +14,19 @@ import (
 // commits since it and the abbreviated commit.
 var describeRe = regexp.MustCompile(`^(.+)-(\d+)-g([0-9a-f]+)$`)
 
+// sdkTags matches the tags the SDK modules of tt are released with,
+// sdk/vX.Y.Z and sdk/<name>/vX.Y.Z. They are put on the commit of a release
+// of tt before its tag vX.Y.Z, and git describe takes an annotated tag over a
+// lightweight one and the newer of two annotated ones, so it would name a tag
+// of the SDK where the version of tt is asked for. Tags of other names, as a
+// repository other than tt has, are taken as they are.
+const sdkTags = "sdk/*"
+
 // describe returns the version of the distribution in dir, as the magefile
 // of tt tells tt's own: the tag the commit is at or descends from, the
-// number of commits since and the commit, with label. A directory that is
-// not in a git repository has no version.
+// number of commits since and the commit, with label. The tags of the SDK
+// are no versions of the distribution. A directory that is not in a git
+// repository has no version.
 func describe(ctx context.Context, dir, label string) versionInfo {
 	commit := gitOutput(ctx, dir, "rev-parse", "--short", "HEAD")
 	if commit == "" {
@@ -26,7 +35,8 @@ func describe(ctx context.Context, dir, label string) versionInfo {
 
 	info := versionInfo{Tag: "", Commit: commit, CommitsSinceTag: 0, Label: label}
 
-	match := describeRe.FindStringSubmatch(gitOutput(ctx, dir, "describe", "--tags", "--long"))
+	match := describeRe.FindStringSubmatch(gitOutput(ctx, dir, "describe", "--tags", "--long",
+		"--exclude", sdkTags))
 	if match == nil {
 		return info
 	}

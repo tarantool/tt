@@ -21,7 +21,7 @@
 // builds the source rock of a package of cargo as tt does.
 //
 // The package depends on the standard library and the contract of a build
-// backend (github.com/tarantool/tt/sdk/build) only.
+// backend (github.com/tarantool/tt/sdk/build/v3) only.
 package cargo
 
 import (
@@ -41,7 +41,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/tarantool/tt/sdk/build"
+	"github.com/tarantool/tt/sdk/build/v3"
 )
 
 // Name is the name of the cargo backend.

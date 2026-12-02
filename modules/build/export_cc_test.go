@@ -10,8 +10,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	sdkbuild "github.com/tarantool/tt/sdk/build"
-	"github.com/tarantool/tt/sdk/build/buildtest"
+	sdkbuild "github.com/tarantool/tt/sdk/build/v3"
+	"github.com/tarantool/tt/sdk/build/v3/buildtest"
 )
 
 // The cases of c and lua-c compile against the headers of Tarantool, as the

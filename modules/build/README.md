@@ -14,7 +14,7 @@ This directory is a Go module of its own,
 `github.com/tarantool/tt/modules/build`. Its `go.mod` requires the tt SDK
 and never tt's root module, so the compiler refuses any import of tt's
 internals. Each backend is written against the contract of a build backend
-alone, `github.com/tarantool/tt/sdk/build`, as the backend of any module is,
+alone, `github.com/tarantool/tt/sdk/build/v3`, as the backend of any module is,
 and its tests run it through `sdk/build/buildtest`.
 
 - `build.go` - the constructor, and the order tt lists the backends in.

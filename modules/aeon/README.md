@@ -6,7 +6,7 @@ lists it in the table of modules it hands to the core.
 
 This directory is a Go module of its own,
 `github.com/tarantool/tt/modules/aeon`. Its `go.mod` requires the tt SDK
-(`github.com/tarantool/tt/sdk` and the modules under `sdk/`) and never tt's
+(`github.com/tarantool/tt/sdk/v3` and the modules under `sdk/`) and never tt's
 root module, so the compiler refuses any import of tt's internals: the SDK is
 all the module sees. Inside the tt repository the SDK modules come from their
 directories through `replace`.

@@ -16,10 +16,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/tarantool/tt/modules/coredump/internal/coredump"
-	"github.com/tarantool/tt/sdk"
-	"github.com/tarantool/tt/sdk/execfile"
-	"github.com/tarantool/tt/sdk/scope"
-	"github.com/tarantool/tt/sdk/sdktest"
+	"github.com/tarantool/tt/sdk/v3"
+	"github.com/tarantool/tt/sdk/v3/execfile"
+	"github.com/tarantool/tt/sdk/v3/scope"
+	"github.com/tarantool/tt/sdk/v3/sdktest"
 )
 
 // TestPackSignals checks that the first SIGINT or SIGTERM tt gets ends the

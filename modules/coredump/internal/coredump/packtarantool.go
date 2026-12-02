@@ -11,7 +11,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/tarantool/tt/sdk/scope"
+	"github.com/tarantool/tt/sdk/v3/scope"
 )
 
 // Candidate is a tarantool that may have dumped a core: pack checks a core
