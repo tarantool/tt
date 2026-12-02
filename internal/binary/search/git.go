@@ -34,8 +34,6 @@ func isMasked(program binary.Program, ver version.Version) bool {
 
 // GetVersionsFromGitRemote returns sorted versions list from specified remote git repo.
 func GetVersionsFromGitRemote(repo string) (version.VersionSlice, error) {
-	versions := version.VersionSlice{}
-
 	_, err := exec.LookPath(gitExec)
 	if err != nil {
 		return nil, fmt.Errorf("%w to list the tags of %s: install git", errGitRequired, repo)
@@ -47,34 +45,73 @@ func GetVersionsFromGitRemote(repo string) (version.VersionSlice, error) {
 		return nil, fmt.Errorf("failed to get versions from %s: %w", repo, err)
 	}
 
-	lines := strings.Split(strings.TrimSpace(string(output)), "\n")
-
-	// No tags found.
-	if len(lines) == 1 && lines[0] == "" {
-		return versions, nil
+	tags, err := parseRemoteTags(string(output))
+	if err != nil {
+		return nil, fmt.Errorf("%w%s", err, repo)
 	}
 
-	for _, line := range lines {
-		_, ver, found := strings.CutLast(line, "/")
-		if !found {
-			return nil, fmt.Errorf("%w%s", errUnexpectedDataFrom, repo)
+	return tagVersions(tags, func(ver version.Version) bool {
+		return repo == binary.ProgramCe.GitRepo() && isMasked(binary.ProgramCe, ver)
+	}), nil
+}
+
+// parseRemoteTags returns the names of the tags git ls-remote --tags --refs
+// printed in output, a "<object> refs/tags/<name>" line each.
+func parseRemoteTags(output string) ([]string, error) {
+	var tags []string
+
+	for line := range strings.Lines(output) {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
 		}
 
-		version, err := version.Parse(ver)
+		_, ref, found := strings.Cut(line, "\t")
+		if !found {
+			return nil, errUnexpectedDataFrom
+		}
+
+		name, found := strings.CutPrefix(ref, "refs/tags/")
+		if !found {
+			return nil, errUnexpectedDataFrom
+		}
+
+		tags = append(tags, name)
+	}
+
+	return tags, nil
+}
+
+// tagVersions returns the versions the tags of a program name, sorted,
+// without those masked reports as no longer offered. Only a tag right under
+// refs/tags, a name without a slash, is a version of the program: tt
+// releases its SDK modules with tags of their own, sdk/vX.Y.Z and
+// sdk/<name>/vX.Y.Z, which are no versions of tt. Taken by the name after
+// the last slash, they would list each version of tt again, and offer it
+// before its tag exists, as they are put on the commit of a release first.
+func tagVersions(tags []string, masked func(version.Version) bool) version.VersionSlice {
+	versions := version.VersionSlice{}
+
+	for _, tag := range tags {
+		if strings.Contains(tag, "/") {
+			continue
+		}
+
+		ver, err := version.Parse(tag)
 		if err != nil {
 			continue
 		}
 
-		if repo == binary.ProgramCe.GitRepo() && isMasked(binary.ProgramCe, version) {
+		if masked(ver) {
 			continue
 		}
 
-		versions = append(versions, version)
+		versions = append(versions, ver)
 	}
 
 	sort.Stable(versions)
 
-	return versions, nil
+	return versions
 }
 
 // GetCommitFromGitLocal reads the revision reported by git show without fetching.
@@ -232,8 +269,6 @@ func cloneGitRepoForLookup(repo string) (string, error) {
 
 // GetVersionsFromGitLocal returns sorted versions list from specified local git repo.
 func GetVersionsFromGitLocal(repo string, program binary.Program) (version.VersionSlice, error) {
-	versions := version.VersionSlice{}
-
 	_, err := exec.LookPath(gitExec)
 	if err != nil {
 		return nil, fmt.Errorf("%w to read the tags of %s: install git", errGitRequired, repo)
@@ -244,29 +279,9 @@ func GetVersionsFromGitLocal(repo string, program binary.Program) (version.Versi
 		return nil, fmt.Errorf("failed to get versions from %s: %w", repo, err)
 	}
 
-	lines := strings.Split(strings.TrimSpace(string(output)), "\n")
-
-	// No tags found.
-	if len(lines) == 1 && lines[0] == "" {
-		return versions, nil
-	}
-
-	for _, line := range lines {
-		version, err := version.Parse(line)
-		if err != nil {
-			continue
-		}
-
-		if isMasked(program, version) {
-			continue
-		}
-
-		versions = append(versions, version)
-	}
-
-	sort.Stable(versions)
-
-	return versions, nil
+	return tagVersions(strings.Fields(string(output)), func(ver version.Version) bool {
+		return isMasked(program, ver)
+	}), nil
 }
 
 // searchVersionsRepo lists the versions of program, which has a Git

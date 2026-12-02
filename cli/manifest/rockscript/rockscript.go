@@ -29,7 +29,7 @@ import (
 	"strings"
 	"text/template"
 
-	sdkbuild "github.com/tarantool/tt/sdk/build"
+	sdkbuild "github.com/tarantool/tt/sdk/build/v3"
 )
 
 // The directories of the stage, as the rock of a package has them.

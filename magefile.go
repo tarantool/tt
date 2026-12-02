@@ -866,6 +866,26 @@ func (Docs) Stale() error {
 	return sh.RunV(pythonExecutableName, "ci/doc_translations.py")
 }
 
+// sdkTags matches the tags the SDK modules are released with, sdk/vX.Y.Z and
+// sdk/<name>/vX.Y.Z. They are put on the commit of a release of tt before its
+// tag vX.Y.Z, and git describe takes an annotated tag over a lightweight one
+// and the newer of two annotated ones, so it would name a tag of the SDK
+// where the version of tt is asked for.
+const sdkTags = "sdk/*"
+
+// describeTt returns the version git describe gives the commit checked out in
+// dir by the tags of tt: the tag the commit is at or descends from, past it
+// with the number of commits since and the commit, and that number. The tag
+// is empty when no tag of tt is reachable.
+func describeTt(dir string) (string, string) {
+	tag, _ := sh.Output("git", "-C", dir, "describe", "--tags", "--exclude", sdkTags)
+	short, _ := sh.Output("git", "-C", dir, "describe", "--tags", "--abbrev=0",
+		"--exclude", sdkTags)
+	since, _ := sh.Output("git", "-C", dir, "rev-list", short+"..", "--count")
+
+	return tag, since
+}
+
 // getBuildEnvironment return map with build environment variables.
 func getBuildEnvironment() map[string]string {
 	var err error
@@ -873,7 +893,6 @@ func getBuildEnvironment() map[string]string {
 	var (
 		currentDir        string
 		gitTag            string
-		gitTagShort       string
 		gitCommit         string
 		gitCommitSinceTag string
 	)
@@ -885,10 +904,8 @@ func getBuildEnvironment() map[string]string {
 
 	_, err = exec.LookPath("git")
 	if err == nil {
-		gitTag, _ = sh.Output("git", "describe", "--tags")
-		gitTagShort, _ = sh.Output("git", "describe", "--tags", "--abbrev=0")
+		gitTag, gitCommitSinceTag = describeTt(".")
 		gitCommit, _ = sh.Output("git", "rev-parse", "--short", "HEAD")
-		gitCommitSinceTag, _ = sh.Output("git", "rev-list", gitTagShort+"..", "--count")
 	}
 
 	return map[string]string{

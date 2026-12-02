@@ -156,12 +156,17 @@ build_commit() {
     grep -q '^module github.com/tarantool/tt/v3$' "${src}/go.mod" ||
         die "${commit} is not a commit of tt 3, the only one this script builds"
 
+    # The SDK modules are released with tags of their own, sdk/vX.Y.Z and
+    # sdk/<name>/vX.Y.Z, put on the commit of a release before its tag, and
+    # git describe would take one of those, annotated and newer, over the tag
+    # of tt.
     git_commit=$(git -C "$src" rev-parse --short HEAD)
-    git_tag=$(git -C "$src" describe --tags 2>/dev/null) || git_tag=
+    git_tag=$(git -C "$src" describe --tags --exclude 'sdk/*' 2>/dev/null) ||
+        git_tag=
     git_since=
     if [ -n "$git_tag" ]; then
         git_since=$(git -C "$src" rev-list --count \
-            "$(git -C "$src" describe --tags --abbrev=0)..HEAD")
+            "$(git -C "$src" describe --tags --abbrev=0 --exclude 'sdk/*')..HEAD")
     fi
 
     tags=netgo,osusergo

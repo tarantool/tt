@@ -14,8 +14,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/tarantool/tt/sdk/log/logtest"
-	"github.com/tarantool/tt/sdk/output"
+	"github.com/tarantool/tt/sdk/v3/log/logtest"
+	"github.com/tarantool/tt/sdk/v3/output"
 )
 
 // recordingDebugger is a debugger of any name whose command does nothing:

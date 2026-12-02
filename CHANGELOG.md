@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [3.0.0] - 2026-12-02
+
+The first stable release of tt 3. The watchdog of an instance publishes its
+state, and the PID `tt instance status` shows is the one of the process it
+runs. `tt coredump`, a standard module now, packs, lists and inspects the
+crashes of the instances. `tt data cat` and `tt data play` read snapshots,
+write-ahead logs and vinyl runs. A project builds offline from a mirror
+`tt package download` makes, and `--target` builds and packs it for another
+platform. `c` and `lua-c` builds take C++ and pkg-config and compile only
+what changed, `cmake` and `zig` backends join `cargo`, and a package is
+released as a rock too, `tt package pack --format rock` and `rock-src`.
+TCM runs as an instance of its project. The SDK goes with the release:
+the paths of its modules gain the major version,
+`github.com/tarantool/tt/sdk` is `github.com/tarantool/tt/sdk/v3` now, and
+every module of it is tagged `sdk/v3.0.0` and `sdk/<name>/v3.0.0`. tt 3 is
+for new installations: a project of tt 2 is built anew rather than moved in
+place.
+
 ### Added
 
 - The watchdog of an instance publishes its live state in `watchdog.json`
@@ -1171,6 +1189,17 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Changed
 
+- Breaking: the module paths of the SDK carry its major version, as Go
+  wants of a module released with v3 tags: `github.com/tarantool/tt/sdk` is
+  `github.com/tarantool/tt/sdk/v3`, and `github.com/tarantool/tt/sdk/<name>`
+  is `github.com/tarantool/tt/sdk/<name>/v3`, for `backup`, `build`,
+  `cluster`, `connect`, `dial`, `fetch`, `integrity` and `tuple`; a package
+  inside a module follows it, `github.com/tarantool/tt/sdk/v3/log`. The
+  directories stay where they are, and the modules are tagged
+  `sdk/vX.Y.Z` and `sdk/<name>/vX.Y.Z` with the release of tt they belong
+  to. A module written against the SDK of an alpha imports the old paths
+  and does not build until it moves its imports and its go.mod to the new
+  ones.
 - Breaking: the PID `tt instance status` shows, in the `PID` column and as
   `pid` of `-o json` and `-o yaml`, is the PID of the process the watchdog
   of the instance runs - tarantool, the program of an external process or

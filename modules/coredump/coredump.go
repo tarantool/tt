@@ -23,9 +23,9 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/tarantool/tt/modules/coredump/internal/coredump"
-	"github.com/tarantool/tt/sdk"
-	"github.com/tarantool/tt/sdk/output"
-	"github.com/tarantool/tt/sdk/scope"
+	"github.com/tarantool/tt/sdk/v3"
+	"github.com/tarantool/tt/sdk/v3/output"
+	"github.com/tarantool/tt/sdk/v3/scope"
 )
 
 // New builds the coredump module's commands: the coredump group with its

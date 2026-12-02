@@ -17,7 +17,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tarantool/tt/sdk/fetch"
+	"github.com/tarantool/tt/sdk/fetch/v3"
 )
 
 // The gdb extensions inspect loads, by the names of their files. The one of

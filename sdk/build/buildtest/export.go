@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tarantool/tt/sdk/build"
+	"github.com/tarantool/tt/sdk/build/v3"
 )
 
 // This file checks the export of a build ([build.Exporter]) against its Run:

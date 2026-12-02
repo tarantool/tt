@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tarantool/tt/sdk"
+	"github.com/tarantool/tt/sdk/v3"
 )
 
 const (
