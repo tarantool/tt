@@ -26,6 +26,7 @@ COMMANDS
   modules     Manage tt cli modules
   new         Create a skeleton app.manifest.toml in the current directory
   package     Manage tt manifest packages
+  perf        Performance profiling commands
   registry    Inspect the rock servers packages are resolved against
   replicaset  Manage replicasets
   restore     Restore a Tarantool cluster from a backup (PITR)
@@ -4878,6 +4879,43 @@ GLOBAL FLAGS
   -C, --directory string   work on the project in DIR itself, not on the one the
                            current directory is in
 
+=== tt perf --help
+Performance profiling commands
+
+USAGE
+  tt perf [flags] <command> [command flags]
+
+COMMANDS
+  connect     Connect to an instance and print its status
+
+FLAGS
+  -h, --help   help for perf
+
+Use "tt perf <command> --help" for more information about a command.
+
+=== tt perf connect --help
+Connect to an instance and print box.info.status.
+
+The URI is [user:password@]host:port, a path to a unix socket
+or unix/:path, with an optional ?transport=ssl&ssl_ca_file=...
+
+The command supports the following Tarantool environment variables:
+* TT_CLI_USERNAME - specifies the Tarantool username
+* TT_CLI_PASSWORD - specifies the Tarantool password
+
+USAGE
+  tt perf connect (URI | APP:INSTANCE) [flags]
+
+FLAGS
+  -o, --format string     output format: table, json or yaml (default "table")
+  -h, --help              help for connect
+  -p, --password string   the password of the user
+      --scope string      scope the application is looked for in: project, user
+                          or system
+      --template string   template of the application the instances are
+                          described in (default "default")
+  -u, --username string   the user to connect as
+
 === tt registry --help
 Report the rock servers tt package commands query. The list comes from
 --registry, then TT_REGISTRIES, then [platform].registries in app.manifest.toml,
@@ -7311,6 +7349,7 @@ instance	Manage the instances of applications
 modules	Manage tt cli modules
 new	Create a skeleton app.manifest.toml in the current directory
 package	Manage tt manifest packages
+perf	Performance profiling commands
 registry	Inspect the rock servers packages are resolved against
 replicaset	Manage replicasets
 restore	Restore a Tarantool cluster from a backup (PITR)
