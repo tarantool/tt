@@ -7,11 +7,19 @@
 package perf
 
 import (
+	"github.com/spf13/cobra"
+
 	"github.com/tarantool/tt/sdk"
 )
 
 // New builds the perf module's commands: the perf group with its record,
 // start, stop, status, report, and export commands, mounted at the root of tt.
 func New(services sdk.Services) []sdk.Mount {
-	return []sdk.Mount{}
+	group := &cobra.Command{
+		Use:   "perf",
+		Short: "Performance profiling commands",
+	}
+	group.AddCommand(newConnectCmd(services))
+
+	return []sdk.Mount{{Path: "", Cmd: group}}
 }
