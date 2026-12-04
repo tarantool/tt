@@ -25,6 +25,7 @@ tt_root_command: set[str] = set(
         "registry",
         "connect",
         "package",
+        "perf",
         "coredump",
         "data",
         "create",
