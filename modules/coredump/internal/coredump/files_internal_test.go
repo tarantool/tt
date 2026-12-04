@@ -397,19 +397,31 @@ func diskSize(t *testing.T, path string) int64 {
 	return stat.Blocks * 512
 }
 
-// keepsHoles reports whether the file system of dir keeps a hole of gap
+// keepsHoles reports whether the holes of a file written in dir are
+// checked: on Linux, where the file system of dir must keep a hole of gap
 // bytes between two blocks of data, of a file written as writeSparse
 // writes one: a block, a seek over the gap from its end, and a block; the
 // file is kept sparse when it takes less of the disk than its size. The
 // file systems of Linux keep a hole of a block, ext4, XFS, Btrfs and tmpfs
 // among them, and there one that does not fails the test, so that the
-// check of the holes is never dropped unseen. Elsewhere it is the file
-// system's own: the APFS of the macOS runner of CI allocated the zeros of a
-// gap of 12 KiB and of one of a MiB, and kept a hole of 16 MiB, so the
-// probe is of the gap the test writes, and where it is not kept, the test
-// passes over its check of the holes and says so.
+// check of the holes is never dropped unseen.
+//
+// Elsewhere whether a hole is kept is the file system's own, and not even
+// the same from file to file: the APFS of the macOS runner of CI allocated
+// the zeros of a gap of 12 KiB and of one of a MiB, and kept a hole of 16
+// MiB; once it kept the hole of 12 KiB of a probe and allocated the same
+// gap of a core written right after it in the same directory. No probe
+// tells what a file written next takes, so there the holes are not checked
+// and the test says so.
 func keepsHoles(t *testing.T, dir string, gap int64) bool {
 	t.Helper()
+
+	if runtime.GOOS != "linux" {
+		t.Logf("the holes are checked on Linux alone, where the file system keeps them: "+
+			"%s is not", runtime.GOOS)
+
+		return false
+	}
 
 	path := filepath.Join(dir, "holes")
 	block := bytes.Repeat([]byte{1}, sparseBlock)
@@ -430,19 +442,12 @@ func keepsHoles(t *testing.T, dir string, gap int64) bool {
 	kept := diskSize(t, path) < gap+2*sparseBlock
 	require.NoError(t, os.Remove(path))
 
-	if kept {
-		return true
-	}
-
-	if runtime.GOOS == "linux" {
+	if !kept {
 		t.Fatalf("the file system of %s keeps no hole of %d bytes: those of Linux do, and "+
 			"the holes are checked there", dir, gap)
 	}
 
-	t.Logf("the file system of %s keeps no hole of %d bytes: the holes are not checked",
-		dir, gap)
-
-	return false
+	return true
 }
 
 // TestExtractTarGzSparse checks that a file is extracted with its holes: of

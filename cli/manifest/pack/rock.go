@@ -18,6 +18,7 @@ import (
 
 	"github.com/tarantool/tt/v3/cli/manifest"
 	"github.com/tarantool/tt/v3/cli/manifest/build"
+	"github.com/tarantool/tt/v3/cli/manifest/buildreg"
 	"github.com/tarantool/tt/v3/cli/manifest/native"
 	"github.com/tarantool/tt/v3/cli/manifest/rockindex"
 	"github.com/tarantool/tt/v3/cli/manifest/rocktree"
@@ -33,7 +34,8 @@ const (
 	FormatRock = "rock"
 	// FormatRockSrc is the source rock of the package, for a platform with
 	// no binary rock: the rockspec of the rock and the files of the project,
-	// which tt builds with its manifest.
+	// which tt builds with its manifest, and LuaRocks by the build table of
+	// the rockspec (releaseBuild).
 	FormatRockSrc = "rock-src"
 )
 
@@ -75,6 +77,12 @@ var (
 	// errNoRock reports a product packed as a rock that has no rock of its
 	// own (manifest.ProductRock).
 	errNoRock = errors.New("the product has no rock of its own")
+	// errSrcRockOutside reports a component of a package packed as a source
+	// rock that is in a directory out of the project, or is built in one:
+	// the source rock holds the files of the project alone, so no build of
+	// it has the sources of the component.
+	errSrcRockOutside = errors.New("the sources of a component are out of the project, and " +
+		"the source rock holds the files of the project only")
 	// errCrossDeps reports a .tt archive with its dependencies of a build
 	// for another platform: the runtime and the dependencies it carries are
 	// those of the machine.
@@ -171,8 +179,9 @@ func declareRock(man *manifest.Manifest, product string) (rockDecl, []string, er
 
 // rockCheck is the check of the build (build.Options.Check) of a pack that
 // makes a rock: it declares the rock of the product into rock, so a product
-// no rock can be made of fails before anything is built. A pack that makes
-// no rock checks nothing.
+// no rock can be made of fails before anything is built, and, for the source
+// rock, checks that the product has no component out of the project
+// (checkSrcRockSources). A pack that makes no rock checks nothing.
 func rockCheck(opts Options, rock *rockDecl) func(*manifest.Manifest, string) error {
 	if !opts.makesRock() {
 		return nil
@@ -182,6 +191,13 @@ func rockCheck(opts Options, rock *rockDecl) func(*manifest.Manifest, string) er
 		decl, warnings, err := declareRock(man, product)
 		if err != nil {
 			return err
+		}
+
+		if opts.makes(FormatRockSrc) {
+			err = checkSrcRockSources(man, product)
+			if err != nil {
+				return err
+			}
 		}
 
 		if opts.Warn != nil {
@@ -194,6 +210,54 @@ func rockCheck(opts Options, rock *rockDecl) func(*manifest.Manifest, string) er
 
 		return nil
 	}
+}
+
+// checkSrcRockSources fails the pack of the source rock of product of man
+// when a component of it is in a directory out of the project, its path, or
+// is built in one, the cwd of its build block: the source rock holds the
+// files of the project alone, the directory of app.manifest.toml, so neither
+// tt nor LuaRocks has the sources of the component where it builds the
+// source rock. The binary rock and the .tt archive, which hold what the
+// build made, are packed of such a component; a product that leaves it out
+// is packed as a source rock as well.
+func checkSrcRockSources(man *manifest.Manifest, product string) error {
+	var outside []string
+
+	for _, name := range man.EffectiveProducts()[product].Components {
+		component := man.Components[name]
+
+		if _, in := projectRel(component.Path); !in {
+			outside = append(outside, fmt.Sprintf("the component %q is in %s", name,
+				component.Path))
+
+			continue
+		}
+
+		if component.Build == nil || component.Build.Cwd == "" {
+			continue
+		}
+
+		if _, in := projectRel(component.Build.Cwd); !in {
+			outside = append(outside, fmt.Sprintf("the component %q is built in %s", name,
+				component.Build.Cwd))
+		}
+	}
+
+	if len(outside) == 0 {
+		return nil
+	}
+
+	return srcRockOutsideError(outside)
+}
+
+// srcRockOutsideError is the failure of the pack of a source rock of a
+// product whose components are out of the project, by outside, a sentence
+// each of what is out of it.
+func srcRockOutsideError(outside []string) error {
+	return stateErrorf("%w: %s; %s is to be in a directory that holds the sources of each of "+
+		"its components, its own directory being the project; the binary rock, --format "+
+		"rock, and the .tt archive, which hold what the build made, pack such a component",
+		errSrcRockOutside, strings.Join(outside, "; "), manifestFileName)
 }
 
 // rockResult is what packRocks made.
@@ -222,11 +286,39 @@ type rockResult struct {
 //
 // The source rock holds the same rockspec and the files of the project
 // (writeSrcRock): the rockspec is one per version, whatever rocks of it a
-// server has.
+// server has. Its build table says how LuaRocks builds the source rock, of
+// the files the source rock holds (releaseBuild), so it is the same whether
+// the pack makes the source rock or not.
 func packRocks(
 	ctx context.Context, opts Options, built *build.Result, rock rockDecl,
 ) (rockResult, error) {
+	carried, err := sourceFiles(ctx, opts.ProjectDir, built.Manifest.Package.LicenseFiles)
+	if err != nil {
+		return rockResult{}, err
+	}
+
 	rel := releaseRock(built, rock, opts.Revision)
+
+	backends := opts.Build.Backends
+	if backends == nil {
+		backends = buildreg.Process()
+	}
+
+	plan, err := releaseBuild(built, rel, rockSources{
+		dir: opts.ProjectDir, carried: carried, backends: backends, built: !opts.srcRockOnly(),
+	})
+	if err != nil {
+		return rockResult{}, err
+	}
+
+	// A component its path and its cwd leave in the project may read files
+	// out of it still, as its Export says: the source rock is not packed of
+	// it either.
+	if opts.makes(FormatRockSrc) && len(plan.outside) > 0 {
+		return rockResult{}, srcRockOutsideError(plan.outside)
+	}
+
+	rel.Build = plan.build
 
 	spec, err := rocktree.ReleaseRockspec(rel)
 	if err != nil {
@@ -253,15 +345,23 @@ func packRocks(
 	if opts.makes(FormatRockSrc) {
 		result.SrcRock = filepath.Join(dir, base+"."+srcRockArch+rockExt)
 
-		warning := untrackedWarning(untrackedSources(ctx, opts.ProjectDir,
-			componentPaths(built.Manifest, built.Product)))
-		if warning != "" && opts.Warn != nil {
-			opts.Warn(warning)
+		untracked := untrackedSources(ctx, opts.ProjectDir,
+			componentPaths(built.Manifest, built.Product))
+
+		warnings := plan.warnings(untracked)
+		if warning := untrackedWarning(untracked); warning != "" {
+			warnings = append(warnings, warning)
 		}
 
-		err = writeSrcRock(ctx, result.SrcRock, opts.ProjectDir,
+		if opts.Warn != nil {
+			for _, warning := range warnings {
+				opts.Warn(warning)
+			}
+		}
+
+		err = writeSrcRock(result.SrcRock, opts.ProjectDir,
 			srcDirName(rel.SourceURL, rel.Name), base+rockspecExt, spec.RawSource,
-			built.Version.SemVer, built.Manifest.Package.LicenseFiles)
+			built.Version.SemVer, carried)
 		if err != nil {
 			return rockResult{}, err
 		}
