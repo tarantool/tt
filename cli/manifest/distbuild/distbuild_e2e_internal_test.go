@@ -141,6 +141,14 @@ hello = "./plugins/hello"
 		CombinedOutput()
 	require.NoError(t, err, string(out))
 
+	out, err = exec.CommandContext(t.Context(), result.Output, "top").CombinedOutput()
+
+	var exitErr *exec.ExitError
+
+	require.ErrorAs(t, err, &exitErr, string(out))
+	assert.Equal(t, 1, exitErr.ExitCode(), string(out))
+	assert.Contains(t, string(out), "not implemented")
+
 	// The build backends are those of the standard module build: the
 	// distribution builds a package as tt does.
 	project := writeShellPackage(t)
@@ -156,8 +164,8 @@ hello = "./plugins/hello"
 	require.NoError(t, err)
 	assert.Contains(t, string(lock), `path = './plugins/hello'`)
 	assert.Regexp(t, `(?m)^\[core\][^\[]*content_hash = 'sha256:[0-9a-f]{64}'`, string(lock))
-	assert.Regexp(t, `(?m)^\[core\][^\[]*\nstandard = \['aeon', 'build', 'coredump', 'wasm'\]\n`,
-		string(lock))
+	assert.Regexp(t, `(?m)^\[core\][^\[]*\n`+
+		`standard = \['aeon', 'build', 'coredump', 'top', 'wasm']\n`, string(lock))
 	assert.Regexp(t, `(?m)^\[modules\.hello\][^\[]*content_hash = 'sha256:[0-9a-f]{64}'`,
 		string(lock))
 
