@@ -34,6 +34,7 @@ COMMANDS
   service     Integrate with the service manager of the system
   tcm         Declare TCM, the Tarantool Cluster Manager, in a project
   test        Build the current package and run its tests
+  top         Monitor Tarantool instances
   version     Show Tarantool CLI version information
   wasm        Prepare a project for WebAssembly components (experimental)
 
@@ -6196,6 +6197,15 @@ EXAMPLES
   # Pass luatest's own options through.
   $ tt test -- --verbose --shuffle group
 
+=== tt top --help
+Monitor Tarantool instances
+
+USAGE
+  tt top [flags]
+
+FLAGS
+  -h, --help   help for top
+
 === tt version --help
 Show Tarantool CLI version information
 
@@ -7325,6 +7335,7 @@ run	Run the Tarantool of the current project
 service	Integrate with the service manager of the system
 tcm	Declare TCM, the Tarantool Cluster Manager, in a project
 test	Build the current package and run its tests
+top	Monitor Tarantool instances
 version	Show Tarantool CLI version information
 wasm	Prepare a project for WebAssembly components (experimental)
 :4
