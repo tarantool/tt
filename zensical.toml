@@ -100,6 +100,7 @@ nav = [
       { "tt service" = "reference/commands/service.md" },
       { "tt tcm" = "reference/commands/tcm.md" },
       { "tt test" = "reference/commands/test.md" },
+      { "tt top" = "reference/commands/top.md" },
       { "tt version" = "reference/commands/version.md" },
       { "tt wasm" = "reference/commands/wasm.md" },
       { "Exit codes" = "reference/commands/errors.md" },

@@ -474,6 +474,8 @@ linters:
             - "**/modules/top/**"
           allow:
             - $gostd
+            - "github.com/spf13/cobra"
+            - "github.com/stretchr/testify"
             - "github.com/tarantool/tt/modules/top"
             - "github.com/tarantool/tt/sdk"
         dir-internal-binary:
