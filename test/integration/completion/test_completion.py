@@ -19,6 +19,7 @@ tt_root_command: set[str] = set(
         "instance",
         "run",
         "test",
+        "top",
         "version",
         "completion",
         "modules",
