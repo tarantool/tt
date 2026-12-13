@@ -16,8 +16,8 @@ require (
 	github.com/mattn/go-pointer v0.0.1 // indirect
 	github.com/pmezard/go-difflib v1.0.0 // indirect
 	github.com/spacemonkeygo/spacelog v0.0.0-20180420211403-2296661a0572 // indirect
-	github.com/tarantool/go-gostcrypto v0.1.0 // indirect
-	github.com/tarantool/go-gostls v0.1.1 // indirect
+	github.com/tarantool/go-gostcrypto v0.2.0 // indirect
+	github.com/tarantool/go-gostls v0.2.0 // indirect
 	github.com/tarantool/go-openssl v1.4.1 // indirect
 	github.com/tarantool/go-option v1.1.0 // indirect
 	github.com/vmihailenco/tagparser/v2 v2.0.0 // indirect

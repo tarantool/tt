@@ -293,10 +293,10 @@ github.com/stretchr/testify v1.12.1 h1:EuwCh5fleGS7H32xRwO3wRGT7DxrDhLAT6FF8MpWD
 github.com/stretchr/testify v1.12.1/go.mod h1:MDEgiDPPsNp5cuIrHPPCyornHKgEVbtFUmoNlxoYthg=
 github.com/tarantool/go-config/v2 v2.0.2-0.20261116202956-580e0b6621b4 h1:NOFzpCo15YGtSHeTtyunu8a7x9tu8jkETyFQoM4we8I=
 github.com/tarantool/go-config/v2 v2.0.2-0.20261116202956-580e0b6621b4/go.mod h1:dbOf1sxV2csrNP+UxSFqDN7dqMNyUkMB8L+n5BAHYL4=
-github.com/tarantool/go-gostcrypto v0.1.0 h1:sGjZil1nfXzxvBU4TOIZErTXcvCuCLH/pZnwfXr9uaY=
-github.com/tarantool/go-gostcrypto v0.1.0/go.mod h1:oieRliQHLNWjZ5qrpIamIFNHJ3j7dEvU4evBr6HeEFc=
-github.com/tarantool/go-gostls v0.1.1 h1:BSXmhPBVS2IeahMVjDsuo6fL2R8OSiZudSb1HtF3jQM=
-github.com/tarantool/go-gostls v0.1.1/go.mod h1:KDZGrcItICcy0lx+hfgRm3uIy5HOekT9OyjnG79Axvc=
+github.com/tarantool/go-gostcrypto v0.2.0 h1:MoKOJsTGQOBCyzz174/1V8UGuSOT5JOkyWYiDz5ZeRg=
+github.com/tarantool/go-gostcrypto v0.2.0/go.mod h1:oieRliQHLNWjZ5qrpIamIFNHJ3j7dEvU4evBr6HeEFc=
+github.com/tarantool/go-gostls v0.2.0 h1:/VZyBX9Qe1bHiCrbU0DWq+Kbcm349bWtkpS/zzeTWrc=
+github.com/tarantool/go-gostls v0.2.0/go.mod h1:YINyqjU609RLNmE/JaJDJMsR0S7lzpqEX++AO7EqF/0=
 github.com/tarantool/go-iproto v1.1.0 h1:HULVOIHsiehI+FnHfM7wMDntuzUddO09DKqu2WnFQ5A=
 github.com/tarantool/go-iproto v1.1.0/go.mod h1:LNCtdyZxojUed8SbOiYHoc3v9NvaZTB7p96hUySMlIo=
 github.com/tarantool/go-luarocks v0.1.1-0.20261124153630-7e296308cb34 h1:7Fz+bh4JBR2xkEKCMGaC6WXXDiPSOFQWOLFGo6IZSr0=
