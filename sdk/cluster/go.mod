@@ -48,8 +48,8 @@ require (
 	github.com/soheilhy/cmux v0.1.5 // indirect
 	github.com/spacemonkeygo/spacelog v0.0.0-20180420211403-2296661a0572 // indirect
 	github.com/spf13/pflag v1.0.10 // indirect
-	github.com/tarantool/go-gostcrypto v0.1.0 // indirect
-	github.com/tarantool/go-gostls v0.1.1 // indirect
+	github.com/tarantool/go-gostcrypto v0.2.0 // indirect
+	github.com/tarantool/go-gostls v0.2.0 // indirect
 	github.com/tarantool/go-iproto v1.1.0 // indirect
 	github.com/tarantool/go-openssl v1.4.1 // indirect
 	github.com/tarantool/go-option v1.1.0 // indirect
