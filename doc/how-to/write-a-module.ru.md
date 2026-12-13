@@ -1072,7 +1072,7 @@ $ tt binary workspace --core ../tt
 // whatever their go.mod requires. tt binary workspace --remove deletes it.
 // Keep it out of git.
 
-go 1.27.4
+go 1.27.5
 
 use (
 	.

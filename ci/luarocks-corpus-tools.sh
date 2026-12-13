@@ -15,7 +15,7 @@
 # - tt 2.15.2 of its release on Linux; on macOS, where tt 2 has no release
 #   for arm64, the tt of Homebrew, unlinked;
 # - zig 0.17.1 of ziglang.org, which the zig rocks need;
-# - Go 1.27.4 of go.dev, when there is no go on PATH;
+# - Go 1.27.5 of go.dev, when there is no go on PATH;
 # - Rust stable through rustup 1.29.3, with the minimal profile, when there is
 #   no cargo on PATH.
 #
@@ -34,7 +34,7 @@ dir=$(cd "$1" && pwd -P)
 tt2_version=2.15.2
 zig_version=0.17.1
 # The GO_VERSION of the workflows; go-hello needs Go 1.22 or later.
-go_version=1.27.4
+go_version=1.27.5
 rustup_version=1.29.3
 
 case "$(uname -s)/$(uname -m)" in
@@ -113,8 +113,8 @@ paths+=("$dir/zig")
 
 if ! command -v go > /dev/null; then
     case "$platform" in
-        linux-amd64) go_sum=7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840 ;;
-        linux-arm64) go_sum=3392582988a273a87ab5043ee1b2c9c17a2c3c00580bf9326c47a2e0aaaeac92 ;;
+        linux-amd64) go_sum=174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91 ;;
+        linux-arm64) go_sum=6646f0fca41f88090aef3ebbfc2b93a80b33c329f16f8a140302809eea0ebbdb ;;
         *)
             echo "$0: no go on PATH" >&2
             exit 1
