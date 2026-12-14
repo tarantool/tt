@@ -10,50 +10,76 @@ snapshot on it, tests it and builds it into tt. To add a command with an
 executable that tt runs instead, with no rebuild, see
 [External modules](external-modules.md).
 
-The SDK is alpha: its API may change in any release of tt.
+The SDK is major version 0, `v0.3YY.*` for tt 3.YY: within one minor of tt
+its API stays compatible, and a new minor of tt may change it incompatibly.
 
 ## Set up the Go module
 
 ```sh
 mkdir tt-probe && cd tt-probe
 go mod init example.com/tt-probe
-go get github.com/tarantool/tt/sdk@9997ea8b \
-    github.com/tarantool/tt/sdk/connect@9997ea8b \
-    github.com/tarantool/tt/sdk/dial@9997ea8b
+go get github.com/tarantool/tt/sdk@v0.300.0 \
+    github.com/tarantool/tt/sdk/connect@v0.300.0 \
+    github.com/tarantool/tt/sdk/dial@v0.300.0
 go get github.com/tarantool/go-tarantool/v3 github.com/stretchr/testify
 ```
 
-The SDK modules have no versions yet: tt has no `sdk/...` tags, and its own
-tags, such as `v3.0.0-alpha.2`, version the core,
-`github.com/tarantool/tt/v3`, and no other module. Require the SDK modules
-at a commit of tt instead, which Go turns into a pseudo-version:
+Each module of the SDK is a Go module of its own, with Go tags of its own
+prefixed by its directory: `sdk/v0.300.0` tags `github.com/tarantool/tt/sdk`,
+`sdk/build/v0.300.0` tags `github.com/tarantool/tt/sdk/build`, and so on.
+The module paths have no major version: the SDK is major version 0. The tags
+belong to the release of tt they were made for, and the release notes of tt
+name the SDK it is built on.
+
+The minor of a module of the SDK packs the major and minor of the release
+of tt it belongs to, `X*100+Y` for tt `vX.Y.Z`:
+
+| tt     | SDK        |
+|--------|------------|
+| `3.0`  | `v0.300.P` |
+| `3.1`  | `v0.301.P` |
+| `3.12` | `v0.312.P` |
+| `4.0`  | `v0.400.P` |
+
+The patch `P` counts the changes of the module itself: while tt 3.0 is the
+newest release, a module that did not change keeps `v0.300.0`, and one that
+changed gets `v0.300.1`, `v0.300.2` and so on, with no relation to the patch
+of tt. A new minor of tt gives every module its `v0.XYY.0`, so tt `v3.1.0`
+has `v0.301.0` of every module. The release notes of tt name the versions.
+
+What this promises a module written outside tt:
+
+- `v0.3YY.*` of the SDK is for tt 3.YY. Build the module for a minor of tt
+  on the SDK of that minor.
+- The patches within one minor stay compatible: a newer patch of a module of
+  the SDK builds a module that required an older one. `sdk-release.yml` and
+  `publish.yml` compare the API of every module with the stable release of
+  tt before it and fail a patch release that breaks it.
+- A new minor of tt may change the API of the SDK incompatibly. The release
+  of the minor only reports its incompatible changes: move the module to the
+  SDK of the new minor with the core, and adapt it.
+
+Require the versions the release notes of tt name, every module the module
+imports, and run `go mod tidy`: the `go.mod` of `sdk` already requires
+`sdk/build` and `sdk/connect` at their versions, so `go get` of `sdk` alone
+takes them as well.
 
 ```text
 require (
-	github.com/tarantool/tt/sdk v0.0.0-20261105160839-9997ea8b6840
-	github.com/tarantool/tt/sdk/connect v0.0.0-20261105160839-9997ea8b6840
-	github.com/tarantool/tt/sdk/dial v0.0.0-20261105160839-9997ea8b6840
+	github.com/tarantool/tt/sdk v0.300.0
+	github.com/tarantool/tt/sdk/connect v0.300.0
+	github.com/tarantool/tt/sdk/dial v0.300.0
 )
 ```
 
-`9997ea8b` is the commit of `v3.0.0-alpha.2`
-(`git rev-parse 'v3.0.0-alpha.2^{commit}'` in a clone of tt); take the
-commit of the core the module is built on. Require every SDK module at the
-same commit, and `sdk/connect` even when the module does not import it:
-the `go.mod` of `sdk` requires it at `v0.0.0-0`, a placeholder that only the
-`replace` directives of tt's own repository resolve, and `go get` of `sdk`
-alone fails with `unknown revision sdk/connect/v0.0.0-0`. A placeholder
-sorts below every pseudo-version, so the commit given to `go get` takes its
-place. `sdk/cluster` has two such placeholders, for `sdk/connect` and
-`sdk/dial`. After `v3.0.0-alpha.2`, `sdk` requires `sdk/build` at a
-placeholder too: give `github.com/tarantool/tt/sdk/build@<commit>` as well.
-
+A module written for an alpha of tt requires the SDK at a commit of tt, a
+pseudo-version: move it to the tagged versions, as above.
 The distribution build does not use these versions: it builds every module
 on the SDK at the commit of its core, whatever the module's `go.mod`
-requires. They are what `go test` of the module runs on, so keep them at the
-commit of the core: when the core moves, `go get` the SDK modules at its new
-commit and run `go mod tidy`. To build the module on a change of the SDK
-that is not pushed yet, see
+requires. They are what `go test` of the module runs on: when the core moves
+to a newer SDK, `go get` the modules at the versions its release notes name
+and run `go mod tidy`. To build the module on a change of the SDK that is
+not pushed yet, see
 [Develop together with the core](#develop-together-with-the-core).
 
 ## Write the constructor
@@ -987,10 +1013,7 @@ manifest_version = "0.1"
 manifest_kind = "tt-distribution"
 
 [core]
-tt = "v3.0.0-alpha.2"
-
-[distribution]
-standard = false   # the core of v3.0.0-alpha.2 lists no standard modules
+tt = "v3.0.0"
 
 [dependencies]
 probe = "../tt-probe"
@@ -1000,9 +1023,9 @@ probe = "../tt-probe"
 $ cd dist
 $ tt binary build tt
 $ ./tt version --modules
-Tarantool CLI version 3.0.0-alpha.2, linux/amd64. commit: <unknown>
-  builtin  v3.0.0-alpha.2  github.com/tarantool/tt/v3
-  probe    (devel)         example.com/tt-probe
+Tarantool CLI version 3.0.0, linux/amd64. commit: <unknown>
+  builtin  v3.0.0   github.com/tarantool/tt/v3
+  probe    (devel)  example.com/tt-probe
 $ ./tt probe instances myapp -o yaml
 app: myapp
 instances:
@@ -1126,10 +1149,11 @@ the manifest, `[core] path = "../tt"`, and then neither command needs
 A module that starts to import an SDK module its `go.mod` does not
 require, one the change of the core adds say, needs a requirement for it,
 and `go get` looks the version up even in a workspace, which fails before
-the push. Require the placeholder by hand until then:
+the push. Require a version by hand until then, the one of the last tag of
+the module:
 
 ```sh
-go mod edit -require=github.com/tarantool/tt/sdk/build@v0.0.0-0
+go mod edit -require=github.com/tarantool/tt/sdk/build@v0.300.0
 ```
 
 The `go get` of step 4 puts the commit in its place.
@@ -1166,10 +1190,10 @@ go work edit \
     -replace github.com/tarantool/tt/sdk/tuple=../tt/sdk/tuple
 ```
 
-`go work use ../tt/sdk ...` instead of the replacements works only while
-the `go.mod` of the module requires the SDK at a commit Go can download:
-the go command still reads the `go.mod` of every version a used module is
-required at, and a commit that is not pushed fails with
+`go work use ../tt/sdk ../tt/sdk/build ...` instead of the replacements
+works only while the `go.mod` of the module requires the SDK at a version Go
+can download: the go command still reads the `go.mod` of every version a
+used module is required at, and a commit that is not pushed fails with
 `invalid version: unknown revision`. A replacement with no version reads
 none.
 

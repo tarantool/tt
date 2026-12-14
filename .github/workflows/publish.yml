@@ -3,13 +3,16 @@ name: publish
 on:
   push:
     branches: [master]
-    tags: ['*']
+    # The tags of the modules of the SDK are sdk/v0.XYY.P and
+    # sdk/<name>/v0.XYY.P; a release of tt is vX.Y.Z, and the tags of the SDK
+    # release the SDK under sdk-release.yml, which builds no packages.
+    tags: ['v*']
   workflow_dispatch:
     inputs:
       allow-incompatible-sdk:
         description: >-
           Release the tag even though its SDK API is incompatible with the
-          stable release before it
+          stable release before it of the same minor
         type: boolean
         default: false
 
@@ -22,6 +25,7 @@ concurrency:
 
 env:
   GO_VERSION: '1.27.5'
+  PYTHON_VERSION: '3.12'
 
 jobs:
   validate-tag:
@@ -45,6 +49,19 @@ jobs:
           echo 'The release tag must belong to origin/v3 or origin/master' >&2
           exit 1
 
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        if: startsWith(github.ref, 'refs/tags/')
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      # Every module of the SDK is tagged at the version this go.mod names,
+      # and the tree of the module is the one the tag was made at: the tags
+      # come first, from sdk-release.yml, and a change of the SDK after its
+      # tag is a patch of that module, not a change of this release.
+      - name: Check the tags of the SDK
+        if: startsWith(github.ref, 'refs/tags/')
+        run: python3 ci/sdk_tags.py check-release "$GITHUB_REF_NAME"
+
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         if: startsWith(github.ref, 'refs/tags/')
         with:
@@ -55,12 +72,15 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/')
         run: go install golang.org/x/exp/cmd/apidiff@v0.0.0-20261014143641-f0251eb4aa3e
 
-      # A stable release, vX.Y.Z, is compared with the stable release before
-      # it of its major version, and an incompatible change of the SDK fails
-      # it; a pre-release, and the first stable release of a major version,
-      # with the release just before it, and an incompatible change only
-      # warns (ci/pr_notes.py, release_base). To release a break on purpose,
-      # run the workflow on the tag with allow-incompatible-sdk.
+      # The SDK of tt vX.Y.Z is v0.XYY.P, and it stays compatible within one
+      # minor of tt only. A patch release, vX.Y.Z with Z > 0, is compared with
+      # the stable release before it of the same minor, and an incompatible
+      # change of the SDK fails it. A new minor, vX.Y.0, is compared with the
+      # stable release before it of its major version, and a pre-release, or
+      # the first stable release of a major version, with the release just
+      # before it: an incompatible change there is allowed and only reported
+      # (ci/pr_notes.py, release_base). To release a break of a patch on
+      # purpose, run the workflow on the tag with allow-incompatible-sdk.
       - name: Check the SDK API against the release before
         if: startsWith(github.ref, 'refs/tags/')
         env:

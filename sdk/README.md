@@ -324,35 +324,65 @@ A first module, from `go mod init` to a distribution, is in
 
 ## Versioning
 
-Each module is versioned on its own with tags prefixed by its directory, for
-example `sdk/connect/v0.1.0`; the contract module's tags are `sdk/v0.x.y`.
-No such tags exist yet: inside this repository the modules resolve through
-`replace` directives in the `go.mod` files that use them, and their own
-`go.mod` files require each other at placeholder versions (`v0.0.0-0`) that
-exist nowhere else. A placeholder sorts below every pseudo-version, so that
-a version a module outside the repository asks for wins over it.
+The SDK is major version 0: the module paths have no major suffix, and a
+new minor of tt may change the API of the SDK incompatibly. Each module is
+versioned on its own with tags prefixed by its directory: `sdk/v0.300.0`
+tags `github.com/tarantool/tt/sdk`, `sdk/build/v0.300.0` tags
+`github.com/tarantool/tt/sdk/build`.
 
-A module outside this repository therefore requires the SDK modules at a
-commit of tt, every one it uses at the same commit, and `sdk/build` and
-`sdk/connect` whenever it uses `sdk` (`sdk/connect` and `sdk/dial` for
-`sdk/cluster`), so that the pseudo-version takes the place of the
-placeholder:
+The minor of a module packs the major and minor of the release of tt the SDK
+belongs to, `X*100+Y` for tt `vX.Y.Z`: tt 3.0 has `v0.300.P`, tt 3.1
+`v0.301.P`, tt 3.12 `v0.312.P`, tt 4.0 `v0.400.P`, and a minor of tt stays
+below 100. The patch counts the changes of the module itself: a module that
+did not change keeps its patch, one that changed gets the next. A new minor
+of tt gives every module its `v0.XYY.0`.
+
+```text
+tt v3.0.0                  sdk v0.300.0, sdk/build v0.300.0, sdk/connect v0.300.0, ...
+change in sdk/connect      sdk/connect v0.300.1, and sdk v0.300.1 and
+                           sdk/cluster v0.300.1, whose go.mod requires it
+tt v3.0.1, no SDK change   no new tags
+tt v3.1.0                  sdk v0.301.0, sdk/build v0.301.0, sdk/connect v0.301.0, ...
+```
+
+So `v0.3YY.*` of a module is the SDK of tt 3.YY. The release notes of tt
+name the SDK it is built on.
+
+The tags are made by `sdk-release.yml` (ci/sdk_tags.py), before the release
+of tt is tagged: the go.mod of tt requires every module at its tag, and
+`publish.yml` refuses a release whose SDK is not tagged at that version, or
+changed after the tag.
+
+Inside this repository the modules resolve through `replace` directives in
+the `go.mod` files that use them, and their own `go.mod` files require each
+other at the version of the last tag, which the `replace` takes the place
+of.
+
+A module outside this repository requires the tagged versions:
 
 ```sh
-go get github.com/tarantool/tt/sdk@<commit> github.com/tarantool/tt/sdk/build@<commit> \
-    github.com/tarantool/tt/sdk/connect@<commit>
+go get github.com/tarantool/tt/sdk@v0.300.0 github.com/tarantool/tt/sdk/build@v0.300.0 \
+    github.com/tarantool/tt/sdk/connect@v0.300.0
 ```
 
 The distribution build builds every module on the SDK at the commit of its
-core, whatever the module requires, so keep the commit the one of the core
-the module is built on. To work against a local checkout of tt, on changes
-of the SDK not pushed yet, `tt binary workspace` writes a `go.work` that
-replaces every module of the checkout with its directory, with no version;
-`go work use` of the SDK directories fails while the module requires a
-commit Go cannot download. See
+core, whatever the module requires. To work against a local checkout of tt,
+on changes of the SDK not pushed yet, `tt binary workspace` writes a
+`go.work` that replaces every module of the checkout with its directory,
+with no version. See
 [Develop together with the core](https://tarantool.github.io/tt/how-to/write-a-module/#develop-together-with-the-core).
 
 ## Stability
 
-The API of every SDK module is alpha and may change incompatibly in any
-release.
+The SDK is major version 0 and makes no promise of compatibility from one
+minor of tt to the next: `v0.301.0` may change the API of `v0.300.*`
+incompatibly, and the module paths stay the same. Within one minor of tt
+the API is kept: a patch of a module, `v0.300.1` after `v0.300.0`, builds a
+module written against the versions before it, and an incompatible change
+fails the release of the patch in `sdk-release.yml` and `publish.yml`. A
+new minor of tt only reports its incompatible changes.
+
+A module written outside tt requires the SDK of the minor of tt it is built
+for, `v0.3YY.*` for tt 3.YY, and moves to the SDK of a new minor with the
+core, adapting to what changed. A pull request that changes the API
+incompatibly needs the `sdk-breaking` label, whatever release it goes to.
