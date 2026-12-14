@@ -229,6 +229,27 @@ class PlanTest(unittest.TestCase):
                 self.assertEqual(versions["sdk/connect"], "v0.300.1")
                 self.assertEqual(versions["sdk/build"], "v0.300.0")
 
+    def test_a_pre_release_gives_every_module_its_suffix(self):
+        self.tree.rewrite("sdk/connect", "v0.300.0", "v0.300.3")
+        for tag, version in (
+            ("v3.1.0-rc.1", "v0.301.0-rc.1"),
+            ("v3.0.0-rc.2", "v0.300.0-rc.2"),
+            ("v3.12.0-alpha.1", "v0.312.0-alpha.1"),
+            ("v4.0.0-rc.1", "v0.400.0-rc.1"),
+        ):
+            with self.subTest(tag=tag):
+                self.assertEqual(set(sdk_tags.planned(tag, self.tree.root).values()), {version})
+
+    def test_a_pre_release_of_a_patch_is_refused(self):
+        with self.assertRaises(SystemExit) as raised:
+            sdk_tags.planned("v3.0.1-rc.1", self.tree.root)
+        self.assertIn("belongs to a new minor, v3.0.0-rc.1", str(raised.exception))
+
+    def test_the_stable_release_after_a_pre_release_drops_the_suffix(self):
+        self.tree.rewrite("sdk/connect", "v0.300.0", "v0.300.0-rc.1")
+        versions = sdk_tags.planned("v3.0.0", self.tree.root)
+        self.assertEqual(set(versions.values()), {"v0.300.0"})
+
     def test_another_release_tag_is_refused(self):
         with self.assertRaises(SystemExit):
             sdk_tags.planned("sdk/v0.300.0", self.tree.root)
@@ -413,6 +434,18 @@ class ReleaseTest(unittest.TestCase):
             ["sdk: go.mod requires v0.301.0, and the SDK of the release v3.0.0 is v0.300.*"],
         )
 
+    def test_a_stable_release_on_the_go_mod_of_a_pre_release_fails(self):
+        self.create()
+        self.tree.rewrite("sdk/dial", "v0.300.0", "v0.300.0-rc.1", [self.tree.root / "go.mod"])
+        self.tree.commit("the go.mod of rc.1")
+        self.assertEqual(
+            self.check(),
+            [
+                "sdk/dial: go.mod requires the pre-release v0.300.0-rc.1, "
+                "and the release v3.0.0 is stable",
+            ],
+        )
+
     def test_a_go_mod_of_the_scheme_of_tt_fails(self):
         self.tree.rewrite("sdk/tuple", "v0.300.0", "v3.0.0", [self.tree.root / "go.mod"])
         self.tree.commit("the version of tt")
@@ -421,6 +454,67 @@ class ReleaseTest(unittest.TestCase):
             "sdk/tuple: go.mod requires v3.0.0, and the SDK of the release v3.0.0 is v0.300.*",
             problems,
         )
+
+
+class PreReleaseTest(unittest.TestCase):
+    """The rc.1 of tt v3.0.0 and the stable release after it."""
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.tree = Tree(temporary.name, version="v0.0.0-0")
+        self.tree.git("init", "-q")
+        self.tree.git("checkout", "-q", "-B", "v3")
+        self.tree.commit("before the release")
+
+    def call(self, function, tag, **kwargs):
+        with patch.object(sdk_tags, "git", side_effect=self.tree.git):
+            return function(tag, root=self.tree.root, **kwargs)
+
+    def release(self, tag):
+        """Bump the go.mod files to the release, commit, tag the SDK and tt."""
+        self.assertTrue(sdk_tags.bump(tag, self.tree.root))
+        self.assertEqual(sdk_tags.check_modules(tag, self.tree.root), [])
+        self.tree.commit(tag)
+        tags = self.call(sdk_tags.create, tag, push=False)
+        self.tree.tag(tag)
+        return tags
+
+    def test_a_pre_release_tags_the_go_mod_of_the_release(self):
+        tags = self.release("v3.0.0-rc.1")
+        self.assertEqual(len(tags), len(SDK))
+        self.assertIn("sdk/v0.300.0-rc.1", tags)
+        self.assertIn("sdk/cluster/v0.300.0-rc.1", tags)
+        self.assertIn(
+            f"{module_path('sdk/connect')} v0.300.0-rc.1",
+            (self.tree.root / "sdk" / "cluster" / "go.mod").read_text(),
+        )
+        self.assertEqual(self.call(sdk_tags.check_release, "v3.0.0-rc.1"), [])
+
+    def test_the_two_versions_of_a_minor_do_not_stand_for_each_other(self):
+        self.release("v3.0.0-rc.1")
+        # The stable release needs its bump, and its tags.
+        problems = self.call(sdk_tags.check_release, "v3.0.0")
+        self.assertEqual(len(problems), len(SDK))
+        self.assertIn("requires the pre-release v0.300.0-rc.1", problems[0])
+        tags = self.release("v3.0.0")
+        self.assertEqual(len(tags), len(SDK))
+        self.assertIn("sdk/v0.300.0", tags)
+        self.assertEqual(self.call(sdk_tags.check_release, "v3.0.0"), [])
+        # And the pre-release does not pass on the go.mod of the stable one:
+        # its tags carry the other version.
+        problems = self.call(sdk_tags.check_release, "v3.0.0-rc.1")
+        self.assertEqual(len(problems), len(SDK))
+        self.assertIn(
+            "go.mod requires v0.300.0, and the pre-release v3.0.0-rc.1 tags it v0.300.0-rc.1",
+            problems[0],
+        )
+
+    def test_a_pre_release_of_a_patch_is_refused(self):
+        with self.assertRaises(SystemExit):
+            sdk_tags.release("v3.0.1-rc.1")
+        with self.assertRaises(SystemExit):
+            self.call(sdk_tags.check_release, "v3.0.1-rc.1")
 
 
 if __name__ == "__main__":

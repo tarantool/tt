@@ -45,7 +45,10 @@ The patch `P` counts the changes of the module itself: while tt 3.0 is the
 newest release, a module that did not change keeps `v0.300.0`, and one that
 changed gets `v0.300.1`, `v0.300.2` and so on, with no relation to the patch
 of tt. A new minor of tt gives every module its `v0.XYY.0`, so tt `v3.1.0`
-has `v0.301.0` of every module. The release notes of tt name the versions.
+has `v0.301.0` of every module. A pre-release of a new minor, tt
+`v3.1.0-rc.1`, tags every module with its suffix, `v0.301.0-rc.1`, changed
+or not; the stable release of the minor tags them all again, `v0.301.0`.
+The release notes of tt name the versions.
 
 What this promises a module written outside tt:
 

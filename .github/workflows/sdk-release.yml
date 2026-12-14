@@ -10,7 +10,8 @@ name: Release SDK
 # has in the go.mod of v3, so it moves only with a change of the module, and
 # the module changed in this release has its go.mod moved before this
 # workflow runs (ci/sdk_tags.py bump). A new minor of tt gives every module
-# its v0.XYY.0.
+# its v0.XYY.0, and the pre-release of a new minor, vX.Y.0-rc.N, gives every
+# module v0.XYY.0-rc.N.
 #
 # The SDK API stays compatible within one minor of tt: an incompatible
 # change fails a patch release of tt, vX.Y.Z with Z > 0, whose modules stay
@@ -28,7 +29,7 @@ on:
   workflow_dispatch:
     inputs:
       tt-version:
-        description: Release tag of tt to tag the SDK of, vX.Y.Z
+        description: Release tag of tt to tag the SDK of, vX.Y.Z or vX.Y.0-rc.N
         type: string
         required: true
       allow-incompatible-sdk:
