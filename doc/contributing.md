@@ -201,16 +201,32 @@ and its versions follow the minor of tt. For tt `vX.Y.Z` a module gets
 tag of a module is prefixed by its directory, `sdk/v0.300.0` or
 `sdk/cluster/v0.300.0`.
 
-Every module of the SDK is tagged before tt is released. The go.mod of tt
-requires every module at its tag, and the release of tt is built on them.
-
-`ci/sdk_tags.py` does it, and `sdk-release.yml` runs it on a branch:
+A release of tt is the push of its tag, and nothing else:
 
 ```console
 $ python3 ci/sdk_tags.py plan v3.1.0       # the version of every module
 $ python3 ci/sdk_tags.py check-sdk v3.1.0  # the go.mod files name them
-$ gh workflow run sdk-release.yml --ref v3 -f tt-version=v3.1.0
+$ git tag -a v3.1.0 -m v3.1.0 && git push origin v3.1.0
 ```
+
+`publish.yml` runs on the tag. Its first job, `sdk-release.yml`, tags every
+module of the SDK on the commit of the tag of tt (`ci/sdk_tags.py create`),
+and only then are the packages built and the draft release made, on the SDK
+at those tags: the go.mod of tt requires every module at its tag. A module
+whose tag exists and that has not changed since keeps the tag, so the run
+repeated on the same tag tags nothing again. A failed tagging stops the
+release before anything is built, and the release is repeated by running
+`publish.yml` on the tag again. `sdk-release.yml` run by hand on the tag of
+tt tags the SDK alone:
+
+```console
+$ gh workflow run publish.yml --ref v3.1.0
+$ gh workflow run sdk-release.yml --ref v3.1.0 -f tt-version=v3.1.0
+```
+
+`sdk-release.yml` tags the commit it runs on, and refuses one that is not
+the commit of the tag of tt, once that tag exists, or that belongs to
+neither `v3` nor `master`.
 
 The patch `P` of a module is the one of the version its go.mod names in v3,
 which moves only with a change of the module: a module that changed in a
@@ -221,22 +237,22 @@ the `replace` directives stay. The release commit carries it. A new minor of
 tt gives every module its `v0.XYY.0`. A module that changed after its tag
 fails `check-release`, and takes the next patch.
 
-A pre-release goes to a new minor only, `gh workflow run sdk-release.yml
---ref v3 -f tt-version=v3.1.0-rc.1`: every module is tagged
-`v0.301.0-rc.1`, changed or not, and the stable release of the minor tags
+A pre-release goes to a new minor only, the push of the tag `v3.1.0-rc.1`:
+every module is tagged `v0.301.0-rc.1`, changed or not, and the stable release of the minor tags
 them all again, `v0.301.0`. `check-release` wants the version of the
 pre-release exactly, so the go.mod of an rc release names the suffix the
 tags carry, and the go.mod of a stable release names none.
 
-The tags are never moved. `publish.yml` runs `ci/sdk_tags.py check-release`
-on the tag of tt before it builds anything: the path of every module has no
-major suffix, the go.mod of tt requires the module at `v0.XYY.*` of the
-release, the module has its tag, and the tree of the module is the one the
-tag was made at. A release without the tags stops there.
+The tags are never moved. After the tagging, `publish.yml` runs
+`ci/sdk_tags.py check-release` on the tag of tt before it builds anything:
+the path of every module has no major suffix, the go.mod of tt requires the
+module at `v0.XYY.*` of the release, the module has its tag, and the tree of
+the module is the one the tag was made at. A release without the tags stops
+there.
 
 The SDK stays compatible within one minor of tt only. `sdk-release.yml`
-before it makes the tags, and `publish.yml` on the tag of tt, compare the
-SDK of the release with a release before it of the same major version of tt:
+before it makes the tags, and `publish.yml` after them, compare the SDK of
+the release with a release before it of the same major version of tt:
 
 - a patch release, `vX.Y.Z` with `Z > 0`, with the stable release before it
   of the same minor, and fail on an incompatible change: a patch of the SDK,
@@ -247,13 +263,16 @@ SDK of the release with a release before it of the same major version of tt:
   major version, with the release just before it, and only report as well;
 - the first release of a major version with nothing.
 
-To release an incompatible change of a patch on purpose, run both workflows
-with `allow-incompatible-sdk`:
+An incompatible change in a patch release fails the run of the tag before
+the SDK is tagged. To release it on purpose, run `publish.yml` on the tag
+with `allow-incompatible-sdk`, which it passes on to the tagging of the SDK:
 
 ```console
-$ gh workflow run sdk-release.yml --ref v3 -f tt-version=v3.1.1 -f allow-incompatible-sdk=true
 $ gh workflow run publish.yml --ref v3.1.1 -f allow-incompatible-sdk=true
 ```
+
+`sdk-release.yml` takes `allow-incompatible-sdk` as well, to tag the SDK
+alone.
 
 `python3 ci/pr_notes.py api --release v3.1.1 --head HEAD` tells beforehand
 what the check says of `HEAD` released as `v3.1.1`.

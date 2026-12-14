@@ -354,6 +354,16 @@ class ReleaseTest(unittest.TestCase):
         self.assertEqual(self.create(), [])
         self.assertEqual(self.check(), [])
 
+    def test_the_first_release_tags_the_commit_of_the_tag_of_tt(self):
+        # The tag of tt is pushed first, and no tag of the SDK exists yet:
+        # publish.yml tags every module on the checkout of the tag.
+        self.assertEqual(self.tree.git("tag", "--list", "sdk/*"), "")
+        made = self.create()
+        self.assertEqual(len(made), len(SDK))
+        release = self.tree.git("rev-parse", "v3.0.0^{commit}").strip()
+        for tag in made:
+            self.assertEqual(self.tree.git("rev-parse", f"{tag}^{{commit}}").strip(), release)
+
     def test_a_release_without_the_tags_fails(self):
         problems = self.check()
         self.assertEqual(len(problems), len(SDK))

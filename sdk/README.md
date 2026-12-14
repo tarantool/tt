@@ -354,10 +354,11 @@ tt v3.1.0                  every module v0.301.0
 So `v0.3YY.*` of a module is the SDK of tt 3.YY. The release notes of tt
 name the SDK it is built on.
 
-The tags are made by `sdk-release.yml` (ci/sdk_tags.py), before the release
-of tt is tagged: the go.mod of tt requires every module at its tag, and
-`publish.yml` refuses a release whose SDK is not tagged at that version, or
-changed after the tag.
+A release of tt is the push of its tag. `publish.yml` runs on it and first
+tags the modules on the commit of that tag, with `sdk-release.yml`
+(ci/sdk_tags.py), before it builds anything: the go.mod of tt requires
+every module at its tag, and `publish.yml` refuses a release whose SDK is
+not tagged at that version, or changed after the tag.
 
 Inside this repository the modules resolve through `replace` directives in
 the `go.mod` files that use them, and their own `go.mod` files require each

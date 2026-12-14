@@ -12,8 +12,9 @@ The tag of a module is prefixed by its directory: sdk/v0.300.0,
 sdk/cluster/v0.300.0.
 
 The tools find the modules by their go.mod files, not by a list here. They are
-used by sdk-release.yml, which tags the modules, and by publish.yml, which
-refuses a release of tt whose SDK is not tagged at the version its go.mod
+used by sdk-release.yml, which tags the modules on the commit of the tag of tt
+when publish.yml calls it on the push of that tag, and by publish.yml, which
+then refuses a release of tt whose SDK is not tagged at the version its go.mod
 requires.
 """
 
@@ -213,8 +214,8 @@ def check_tag(root, module, version, nested=()):
     listed = git("tag", "--list", tag, cwd=root).split()
     if not listed:
         return [
-            f"{module.directory}: {tag} is not a tag: run sdk-release.yml "
-            f"with the version of the release first",
+            f"{module.directory}: {tag} is not a tag: publish.yml tags the SDK "
+            f"on the tag of the release first, with sdk-release.yml",
         ]
     try:
         tagged = git("rev-parse", "--verify", f"refs/tags/{tag}^{{commit}}", cwd=root).strip()
