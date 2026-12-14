@@ -6,8 +6,9 @@ github.com/tarantool/tt/sdk, sdk/build -> github.com/tarantool/tt/sdk/build),
 and it makes no promise of compatibility from one minor of tt to the next.
 The minor of a module packs the major and minor of the release of tt it
 belongs to, X*100+Y: tt v3.0.Z has v0.300.P, tt v3.12.Z has v0.312.P, tt
-v4.0.Z has v0.400.P. The patch P counts the changes of the module itself. The
-tag of a module is prefixed by its directory: sdk/v0.300.0,
+v4.0.Z has v0.400.P. The patch P counts the changes of the module itself. A
+pre-release of a new minor, tt vX.Y.0-rc.N, gives every module v0.XYY.0-rc.N.
+The tag of a module is prefixed by its directory: sdk/v0.300.0,
 sdk/cluster/v0.300.0.
 
 The tools find the modules by their go.mod files, not by a list here. They are
@@ -119,12 +120,15 @@ def release(tag):
     if match is None:
         raise SystemExit(f"{tag} is not a release tag of tt, vX.Y.Z[-PRE]")
     major, minor, patch = (int(part) for part in match.groups()[:3])
+    pre = match.group(4) or ""
     if minor >= MINORS:
         raise SystemExit(
             f"{tag}: the minor of tt must be below {MINORS}, the SDK of tt vX.Y "
             f"is v0.XYY with XYY = X*{MINORS}+Y",
         )
-    return Release(tag, major, minor, patch, match.group(4) or "")
+    if pre and patch != 0:
+        raise SystemExit(f"{tag}: a pre-release belongs to a new minor, v{major}.{minor}.0-{pre}")
+    return Release(tag, major, minor, patch, pre)
 
 
 def required(go_mod, module):
@@ -176,7 +180,24 @@ def check_release(tag, root=ROOT):
         if wanted is None:
             problems.append(f"{module.directory}: go.mod does not require {module.path}")
             continue
-        if version.sdk_patch(wanted) is None:
+        if version.pre:
+            # A pre-release is tagged on the go.mod of the release exactly:
+            # the stable version of the same minor is another release of the
+            # SDK, tagged apart.
+            exact = version.sdk_version(0)
+            if wanted != exact:
+                problems.append(
+                    f"{module.directory}: go.mod requires {wanted}, "
+                    f"and the pre-release {tag} tags it {exact}",
+                )
+                continue
+        elif "-" in wanted:
+            problems.append(
+                f"{module.directory}: go.mod requires the pre-release {wanted}, "
+                f"and the release {tag} is stable",
+            )
+            continue
+        elif version.sdk_patch(wanted) is None:
             problems.append(
                 f"{module.directory}: go.mod requires {wanted}, "
                 f"and the SDK of the release {tag} is {version.sdk_series}.*",
@@ -215,12 +236,16 @@ def planned(tt_tag, root=ROOT):
     module has in the go.mod while that version is of the same minor of tt:
     the patch grows only when the module changed, which bumps the go.mod. A
     new minor of tt gives every module its v0.XYY.0.
+
+    A pre-release, vX.Y.0-rc.N, is the pre-release of a new minor only, and
+    every module takes v0.XYY.0-rc.N, changed or not: a module of the release
+    before the stable one has no version of that minor to keep.
     """
     version = release(tt_tag)
     go_mod = root / "go.mod"
     versions = {}
     for module in modules(root).values():
-        patch = version.sdk_patch(required(go_mod, module))
+        patch = None if version.pre else version.sdk_patch(required(go_mod, module))
         versions[module.directory] = version.sdk_version(0 if patch is None else patch)
     return versions
 

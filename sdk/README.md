@@ -337,12 +337,18 @@ below 100. The patch counts the changes of the module itself: a module that
 did not change keeps its patch, one that changed gets the next. A new minor
 of tt gives every module its `v0.XYY.0`.
 
+A pre-release belongs to a new minor, tt `vX.Y.0-rc.N`, and tags every
+module `v0.XYY.0-rc.N`, changed or not: before the stable release of that
+minor there is no version of it to keep. The stable release tags them all
+again, `v0.XYY.0`. A patch release has no pre-release.
+
 ```text
-tt v3.0.0                  sdk v0.300.0, sdk/build v0.300.0, sdk/connect v0.300.0, ...
+tt v3.0.0-rc.1             every module v0.300.0-rc.1
+tt v3.0.0                  every module v0.300.0
 change in sdk/connect      sdk/connect v0.300.1, and sdk v0.300.1 and
                            sdk/cluster v0.300.1, whose go.mod requires it
 tt v3.0.1, no SDK change   no new tags
-tt v3.1.0                  sdk v0.301.0, sdk/build v0.301.0, sdk/connect v0.301.0, ...
+tt v3.1.0                  every module v0.301.0
 ```
 
 So `v0.3YY.*` of a module is the SDK of tt 3.YY. The release notes of tt

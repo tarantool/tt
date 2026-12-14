@@ -221,6 +221,13 @@ the `replace` directives stay. The release commit carries it. A new minor of
 tt gives every module its `v0.XYY.0`. A module that changed after its tag
 fails `check-release`, and takes the next patch.
 
+A pre-release goes to a new minor only, `gh workflow run sdk-release.yml
+--ref v3 -f tt-version=v3.1.0-rc.1`: every module is tagged
+`v0.301.0-rc.1`, changed or not, and the stable release of the minor tags
+them all again, `v0.301.0`. `check-release` wants the version of the
+pre-release exactly, so the go.mod of an rc release names the suffix the
+tags carry, and the go.mod of a stable release names none.
+
 The tags are never moved. `publish.yml` runs `ci/sdk_tags.py check-release`
 on the tag of tt before it builds anything: the path of every module has no
 major suffix, the go.mod of tt requires the module at `v0.XYY.*` of the
