@@ -39,15 +39,15 @@ require (
 	github.com/tarantool/tt/modules/coredump v0.0.0-0
 	github.com/tarantool/tt/modules/emmylua v0.0.0-0
 	github.com/tarantool/tt/modules/wasm v0.0.0-0
-	github.com/tarantool/tt/sdk v0.0.0-0
-	github.com/tarantool/tt/sdk/backup v0.0.0-0
-	github.com/tarantool/tt/sdk/build v0.0.0-0
-	github.com/tarantool/tt/sdk/cluster v0.0.0-0
-	github.com/tarantool/tt/sdk/connect v0.0.0-0
-	github.com/tarantool/tt/sdk/dial v0.0.0-0
-	github.com/tarantool/tt/sdk/fetch v0.0.0-0
-	github.com/tarantool/tt/sdk/integrity v0.0.0-0
-	github.com/tarantool/tt/sdk/tuple v0.0.0-0
+	github.com/tarantool/tt/sdk v0.300.0
+	github.com/tarantool/tt/sdk/backup v0.300.0
+	github.com/tarantool/tt/sdk/build v0.300.0
+	github.com/tarantool/tt/sdk/cluster v0.300.0
+	github.com/tarantool/tt/sdk/connect v0.300.0
+	github.com/tarantool/tt/sdk/dial v0.300.0
+	github.com/tarantool/tt/sdk/fetch v0.300.0
+	github.com/tarantool/tt/sdk/integrity v0.300.0
+	github.com/tarantool/tt/sdk/tuple v0.300.0
 	github.com/vmihailenco/msgpack/v5 v5.4.1
 	github.com/yuin/gopher-lua v1.1.2
 	go.etcd.io/etcd/api/v3 v3.6.14
