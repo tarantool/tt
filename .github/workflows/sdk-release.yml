@@ -4,6 +4,13 @@ name: Release SDK
 # these tags, and publish.yml refuses a tag of tt whose SDK is not tagged at
 # the version the go.mod of the release names.
 #
+# A release of tt is the push of its tag, vX.Y.Z or vX.Y.0-rc.N, and nothing
+# else: publish.yml calls this workflow first, on the commit of the tag, and
+# builds nothing until the SDK is tagged there. Run by hand, on the tag of tt
+# (--ref vX.Y.Z), it repeats the tagging of a release that failed, or tags
+# the SDK alone; publish.yml run by hand on the tag with
+# allow-incompatible-sdk calls it with that input too.
+#
 # The SDK is major version 0, and its paths have no major suffix. For tt
 # vX.Y.Z a module gets v0.XYY.P, XYY = X*100+Y: tt 3.0 is v0.300.P, tt 3.12
 # is v0.312.P, tt 4.0 is v0.400.P. P is the patch of the version the module
@@ -24,8 +31,21 @@ name: Release SDK
 #
 # A tag that exists is never moved: a second run makes no new tag, and a
 # module changed since its tag stops the run before any tag is made, asking
-# for the patch of that module instead.
+# for the patch of that module instead. So a run repeated on the same commit,
+# by hand or by publish.yml run again, is safe.
 on:
+  workflow_call:
+    inputs:
+      tt-version:
+        description: Release tag of tt to tag the SDK of, vX.Y.Z or vX.Y.0-rc.N
+        type: string
+        required: true
+      allow-incompatible-sdk:
+        description: >-
+          Tag the SDK even though its API is incompatible with the stable
+          release before it of the same minor
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       tt-version:
@@ -42,8 +62,12 @@ on:
 permissions:
   contents: read
 
+# Called from publish.yml, github.workflow is the name of the caller, and a
+# group named after it could be the group of the caller itself: the fixed
+# prefix keeps one group per release whichever way the workflow runs, so a
+# run by hand and the one of publish.yml never tag the same release at once.
 concurrency:
-  group: ${{ github.workflow }}-${{ inputs.tt-version }}
+  group: sdk-release-${{ inputs.tt-version }}
   cancel-in-progress: false
 
 env:
@@ -54,7 +78,9 @@ jobs:
   sdk:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    # Annotated tags, one per module of the SDK, on the commit of the branch.
+    # Annotated tags, one per module of the SDK, on the commit of the tag of
+    # tt. Called from publish.yml, the caller grants contents: write to this
+    # job.
     permissions:
       contents: write
     env:
@@ -68,10 +94,36 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # The tags are made on the commit the workflow runs at: for a run of
-          # the branch v3, the head of v3.
+          # The tags are made on the commit the workflow runs at, github.ref:
+          # called from publish.yml, the ref of the caller, the tag of tt.
           persist-credentials: false
           fetch-depth: 0
+
+      # The SDK of a release is tagged on the commit of the tag of tt once
+      # the tag exists, not on the head of a branch, which may have moved
+      # since, whichever way the workflow runs. A commit outside the release
+      # branches gets no tags.
+      - name: Check the commit to tag
+        run: |
+          head=$(git rev-parse HEAD)
+          if [[ "$GITHUB_REF" == refs/tags/* && "$GITHUB_REF_NAME" != "$TT_VERSION" ]]; then
+            echo "::error::The run is on the tag $GITHUB_REF_NAME, not on $TT_VERSION"
+            exit 1
+          fi
+          if tagged=$(git rev-parse --verify --quiet "refs/tags/$TT_VERSION^{commit}"); then
+            if [ "$head" != "$tagged" ]; then
+              echo "::error::$TT_VERSION is the commit $tagged, the run is on $head: run on the tag, --ref $TT_VERSION"
+              exit 1
+            fi
+          fi
+          for branch in v3 master; do
+            if git merge-base --is-ancestor "$head" "refs/remotes/origin/$branch"; then
+              echo "The SDK of $TT_VERSION is tagged on $head"
+              exit 0
+            fi
+          done
+          echo "::error::$head does not belong to origin/v3 or origin/master"
+          exit 1
 
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
@@ -95,7 +147,9 @@ jobs:
       # incompatible change of the SDK API, a new minor only reports it.
       - name: Check the SDK API against the release before
         env:
-          ALLOW_INCOMPATIBLE_SDK: ${{ inputs.allow-incompatible-sdk == true }}
+          # A boolean for both triggers; the string 'true' too, should a
+          # caller pass it as one.
+          ALLOW_INCOMPATIBLE_SDK: ${{ inputs.allow-incompatible-sdk == true || inputs.allow-incompatible-sdk == 'true' }}
         run: |
           flags=()
           if [ "$ALLOW_INCOMPATIBLE_SDK" = true ]; then

@@ -3,10 +3,15 @@ name: publish
 on:
   push:
     branches: [master]
-    # The tags of the modules of the SDK are sdk/v0.XYY.P and
-    # sdk/<name>/v0.XYY.P; a release of tt is vX.Y.Z, and the tags of the SDK
-    # release the SDK under sdk-release.yml, which builds no packages.
+    # A release of tt is the push of its tag, vX.Y.Z or vX.Y.0-rc.N: the run
+    # tags the SDK on the commit of the tag first (sdk-release.yml), then
+    # builds the packages and the draft release. The tags of the modules of
+    # the SDK, sdk/v0.XYY.P and sdk/<name>/v0.XYY.P, start no run: they do not
+    # match, and the token that pushes them starts no workflow anyway.
     tags: ['v*']
+  # On a tag, a release again: an incompatible change of the SDK API in a
+  # patch release goes out with allow-incompatible-sdk, which the tagging of
+  # the SDK gets too. On a branch, the packages only, as on a push.
   workflow_dispatch:
     inputs:
       allow-incompatible-sdk:
@@ -19,16 +24,39 @@ on:
 permissions:
   contents: read
 
+# A release is never cancelled halfway: it pushes the tags of the SDK.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/v3' && github.ref != 'refs/heads/master' }}
+  cancel-in-progress: >-
+    ${{ !startsWith(github.ref, 'refs/tags/') &&
+    github.ref != 'refs/heads/v3' && github.ref != 'refs/heads/master' }}
 
 env:
   GO_VERSION: '1.27.5'
   PYTHON_VERSION: '3.12'
 
 jobs:
+  # The SDK of the release, tagged on the commit of the tag of tt before
+  # anything is built. sdk-release.yml keeps a tag that exists on an
+  # unchanged module, so the run repeated on the same tag tags nothing new.
+  # A run that is no release skips it.
+  sdk:
+    if: startsWith(github.ref, 'refs/tags/')
+    permissions:
+      contents: write
+    uses: ./.github/workflows/sdk-release.yml # zizmor: ignore[self-repository] -- Tag the SDK with the workflow revision being released.
+    with:
+      tt-version: ${{ github.ref_name }}
+      allow-incompatible-sdk: ${{ inputs.allow-incompatible-sdk == true }}
+
+  # After the SDK on a tag, and with no SDK job on a branch. A failed or
+  # cancelled tagging of the SDK stops the release here, and on a tag the
+  # SDK job must have run.
   validate-tag:
+    needs: sdk
+    if: >-
+      ${{ !cancelled() && (needs.sdk.result == 'success' ||
+      (needs.sdk.result == 'skipped' && !startsWith(github.ref, 'refs/tags/'))) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -56,8 +84,8 @@ jobs:
 
       # Every module of the SDK is tagged at the version this go.mod names,
       # and the tree of the module is the one the tag was made at: the tags
-      # come first, from sdk-release.yml, and a change of the SDK after its
-      # tag is a patch of that module, not a change of this release.
+      # come first, from the SDK job, and a change of the SDK after its tag
+      # is a patch of that module, not a change of this release.
       - name: Check the tags of the SDK
         if: startsWith(github.ref, 'refs/tags/')
         run: python3 ci/sdk_tags.py check-release "$GITHUB_REF_NAME"
@@ -92,8 +120,11 @@ jobs:
           fi
           python3 ci/pr_notes.py api --release "$GITHUB_REF_NAME" "${flags[@]}"
 
+  # The SDK job skipped off a tag skips this job too unless it says when to
+  # run: the default success() looks at every job before it.
   packages:
     needs: validate-tag
+    if: ${{ !cancelled() && needs.validate-tag.result == 'success' }}
     uses: ./.github/workflows/_packages.yml # zizmor: ignore[self-repository] -- Build packages from the workflow revision being released.
     with:
       ref: ${{ github.sha }}

@@ -9,9 +9,10 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Added
 
-- The modules of the SDK are released with Go tags of their own, made
-  before the release of tt, and the release of tt requires them at those
-  tags. The SDK is major version 0, and its module paths stay without a
+- The modules of the SDK are released with Go tags of their own, and the
+  release of tt requires them at those tags. The push of the tag of tt is
+  the whole release: the release workflow tags the SDK on the commit of
+  that tag first, then builds tt on it. The SDK is major version 0, and its module paths stay without a
   major suffix, `github.com/tarantool/tt/sdk` and
   `github.com/tarantool/tt/sdk/<name>`. For tt `vX.Y.Z` a module is
   `v0.XYY.P`: tt 3.0 has `v0.300.P`, tt 3.12 `v0.312.P`, and the patch `P`

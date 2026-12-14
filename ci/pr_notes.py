@@ -435,8 +435,8 @@ def release_check(tag, head_revision, allow_incompatible):
     else:
         allowed = None
     hint = (
-        "tag the SDK with sdk-release.yml and allow-incompatible-sdk, then run "
-        "publish.yml on the tag with allow-incompatible-sdk: "
+        "run publish.yml on the tag with allow-incompatible-sdk, which tags the SDK "
+        "with it too: "
         f"gh workflow run publish.yml --ref {tag} -f allow-incompatible-sdk=true."
     )
     base = commit(base_tag)
