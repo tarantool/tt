@@ -343,17 +343,25 @@ def is_stable(key):
     return key[3] == 1
 
 
+def is_patch(key):
+    """Tell whether a release is a stable patch of a minor, vX.Y.Z with Z > 0."""
+    return is_stable(key) and key[2] > 0
+
+
 def release_base(tag, tags):
     """Return the release tag is compared with, and whether a break fails it.
 
-    A release is compared with a release of tt before it of its major
-    version. A stable release, with a stable one before it in its major, is
-    compared with that one, and an incompatible change of the SDK fails it:
-    the SDK is kept compatible between stable releases. A pre-release, or
-    the first stable release of a major version, is compared with the
-    release just before it, and an incompatible change only warns: until a
-    major version is released its SDK may change. (None, False) for a tag
-    that is no release, and for the first release of a major version.
+    The SDK of tt vX.Y.Z is v0.XYY.P (ci/sdk_tags.py): major version 0,
+    compatible within one minor of tt only. A release is compared with a
+    release of tt before it of its major version. A stable release, with a
+    stable one before it in its major, is compared with that one. A patch
+    release, vX.Y.Z with Z > 0, whose stable release before it is of the
+    same minor fails on an incompatible change of the SDK: a patch keeps the
+    API of its minor. A new minor, vX.Y.0, may break the SDK, and the break
+    is only reported. A pre-release, or the first stable release of a major
+    version, is compared with the release just before it, and a break only
+    warns as well. (None, False) for a tag that is no release, and for the
+    first release of a major version.
     """
     key = release_key(tag)
     if key is None:
@@ -363,9 +371,10 @@ def release_base(tag, tags):
         for other in tags
         if (other_key := release_key(other)) and other_key[0] == key[0] and other_key < key
     )
-    stable = [other for other_key, other in earlier if is_stable(other_key)]
+    stable = [(other_key, other) for other_key, other in earlier if is_stable(other_key)]
     if is_stable(key) and stable:
-        return stable[-1], True
+        base_key, base = stable[-1]
+        return base, is_patch(key) and base_key[:2] == key[:2]
     return (earlier[-1][1], False) if earlier else (None, False)
 
 
@@ -415,12 +424,19 @@ def release_check(tag, head_revision, allow_incompatible):
     if allow_incompatible:
         allowed = "allowed by --allow-incompatible"
     elif not strict:
-        kind = "the first stable release" if is_stable(key) else "a pre-release"
-        allowed = f"allowed for {kind} of v{key[0]}"
+        minor = f"v{key[0]}.{key[1]}"
+        if not is_stable(key):
+            kind = f"a pre-release of {minor}"
+        elif is_patch(key):
+            kind = f"a patch of {minor} with no stable release of the minor before it"
+        else:
+            kind = f"a new minor, {minor}"
+        allowed = f"allowed for {kind}"
     else:
         allowed = None
     hint = (
-        "run publish.yml on the tag with allow-incompatible-sdk: "
+        "tag the SDK with sdk-release.yml and allow-incompatible-sdk, then run "
+        "publish.yml on the tag with allow-incompatible-sdk: "
         f"gh workflow run publish.yml --ref {tag} -f allow-incompatible-sdk=true."
     )
     base = commit(base_tag)

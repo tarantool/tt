@@ -1,0 +1,168 @@
+name: Release SDK
+
+# Tags the SDK modules of a release of tt. The release requires the SDK at
+# these tags, and publish.yml refuses a tag of tt whose SDK is not tagged at
+# the version the go.mod of the release names.
+#
+# The SDK is major version 0, and its paths have no major suffix. For tt
+# vX.Y.Z a module gets v0.XYY.P, XYY = X*100+Y: tt 3.0 is v0.300.P, tt 3.12
+# is v0.312.P, tt 4.0 is v0.400.P. P is the patch of the version the module
+# has in the go.mod of v3, so it moves only with a change of the module, and
+# the module changed in this release has its go.mod moved before this
+# workflow runs (ci/sdk_tags.py bump). A new minor of tt gives every module
+# its v0.XYY.0.
+#
+# The SDK API stays compatible within one minor of tt: an incompatible
+# change fails a patch release of tt, vX.Y.Z with Z > 0, whose modules stay
+# at v0.XYY, before anything is tagged, unless allow-incompatible-sdk is
+# set. A new minor may break it, and the break is only reported.
+#
+# The modules are fetched from this repository rather than from the module
+# proxy while the tags are checked, so a run that fails leaves no version of
+# the SDK in proxy.golang.org and sumdb that would need a patch to replace.
+#
+# A tag that exists is never moved: a second run makes no new tag, and a
+# module changed since its tag stops the run before any tag is made, asking
+# for the patch of that module instead.
+on:
+  workflow_dispatch:
+    inputs:
+      tt-version:
+        description: Release tag of tt to tag the SDK of, vX.Y.Z
+        type: string
+        required: true
+      allow-incompatible-sdk:
+        description: >-
+          Tag the SDK even though its API is incompatible with the stable
+          release before it of the same minor
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ inputs.tt-version }}
+  cancel-in-progress: false
+
+env:
+  GO_VERSION: '1.27.5'
+  PYTHON_VERSION: '3.12'
+
+jobs:
+  sdk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # Annotated tags, one per module of the SDK, on the commit of the branch.
+    permissions:
+      contents: write
+    env:
+      TT_VERSION: ${{ inputs.tt-version }}
+      # The modules come from this repository, not from the proxy, so a run
+      # that fails leaves nothing in proxy.golang.org and sumdb. The proxy
+      # serves the tags on the first use from outside.
+      GOPROXY: direct
+      GOPRIVATE: github.com/tarantool/tt
+      GOSUMDB: 'off'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The tags are made on the commit the workflow runs at: for a run of
+          # the branch v3, the head of v3.
+          persist-credentials: false
+          fetch-depth: 0
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: '**/go.sum'
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Check the versions the go.mod files name
+        run: |
+          python3 ci/sdk_tags.py plan "$TT_VERSION" | tee "$RUNNER_TEMP/plan.txt"
+          python3 ci/sdk_tags.py check-sdk "$TT_VERSION"
+
+      - name: Install apidiff
+        run: go install golang.org/x/exp/cmd/apidiff@v0.0.0-20261014143641-f0251eb4aa3e
+
+      # The same check publish.yml runs on the tag of tt, here before the
+      # tags of the SDK exist: a patch of a minor of tt fails on an
+      # incompatible change of the SDK API, a new minor only reports it.
+      - name: Check the SDK API against the release before
+        env:
+          ALLOW_INCOMPATIBLE_SDK: ${{ inputs.allow-incompatible-sdk == true }}
+        run: |
+          flags=()
+          if [ "$ALLOW_INCOMPATIBLE_SDK" = true ]; then
+            flags+=(--allow-incompatible)
+          fi
+          python3 ci/pr_notes.py api --release "$TT_VERSION" --head HEAD "${flags[@]}"
+
+      # A module with its tag already, unchanged since, keeps the tag: a module
+      # of a patch release the release does not change, or a repeated run. A
+      # module changed since its tag stops the run before any tag is made: bump
+      # its version in go.mod instead, and run this workflow again.
+      - name: Tag the modules
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # The user of the token, or the user the bot commits as.
+          git config user.name 'github-actions[bot]'
+          git config user.email \
+            '41898282+github-actions[bot]@users.noreply.github.com'
+          # The checkout keeps no credentials, so the push of the tags gets
+          # the token here, for this step only, and the steps after it fetch
+          # the tags anonymously, as a user of the SDK does.
+          auth=$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0='http.https://github.com/.extraheader'
+          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth"
+          python3 ci/sdk_tags.py create "$TT_VERSION" --push
+
+      # A module of tt's own, on the SDK at the tags: the contract module and
+      # the two modules it requires, fetched from this repository by tag.
+      - name: Module on the SDK at the tags
+        working-directory: ${{ runner.temp }}
+        run: |
+          version=$(awk -F'\t' '$1=="sdk"{print $2}' "$RUNNER_TEMP/plan.txt")
+          mkdir smoke && cd smoke
+          printf 'module example.com/smoke\n\ngo 1.27.0\n' > go.mod
+          printf 'package smoke\n\nimport "github.com/tarantool/tt/sdk"\n\nvar services sdk.Services\n' > smoke.go
+          go get "github.com/tarantool/tt/sdk@${version}"
+          go build ./...
+          go mod verify
+
+      # The module written outside tt, which every SDK module goes through:
+      # a command, a build backend and a check of files.
+      - name: Module of tt, written outside tt, on the tags
+        working-directory: ${{ runner.temp }}
+        run: |
+          version=$(awk -F'\t' '$1=="sdk"{print $2}' "$RUNNER_TEMP/plan.txt")
+          build=$(awk -F'\t' '$1=="sdk/build"{print $2}' "$RUNNER_TEMP/plan.txt")
+          cp -r "$GITHUB_WORKSPACE/cli/manifest/distbuild/testdata/outoftree" outoftree
+          cd outoftree
+          printf 'module example.com/tt-smoke\n\ngo 1.27.0\n' > go.mod
+          # The module requires sdk and sdk/build, each at the version of
+          # its own tag: a module changed in this release carries another
+          # patch than the one of the contract module.
+          go get "github.com/tarantool/tt/sdk@${version}" "github.com/tarantool/tt/sdk/build@${build}"
+          go mod tidy
+          go test ./...
+
+      - name: Check the release binding
+        run: |
+          git fetch --tags --force origin
+          python3 ci/sdk_tags.py check-release "$TT_VERSION"
+          if [ -n "$GITHUB_STEP_SUMMARY" ]; then
+            {
+              echo "### SDK of tt $TT_VERSION"
+              echo
+              echo '```'
+              cat "$RUNNER_TEMP/plan.txt"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi

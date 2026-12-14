@@ -165,7 +165,7 @@ changed, never fail. Labels of the pull request change what runs:
 ### The API of the SDK
 
 A tt module written outside this repository builds on the SDK, the Go
-modules under `sdk/`, at a commit of tt (see
+modules under `sdk/`, at their tagged versions (see
 [Write a tt module](how-to/write-a-module.md)). `sdk-api` compares the API
 of every SDK module of a pull request with that of its merge base, with
 [apidiff](https://pkg.go.dev/golang.org/x/exp/cmd/apidiff), and fails on an
@@ -188,30 +188,68 @@ $ python3 ci/pr_notes.py api --base origin/v3 --head HEAD
 ```
 
 It exits with 1 on an incompatible change; `--allow-incompatible` reports
-the change and exits with 0.
+the change and exits with 0. The label is about the pull request only:
+whether the release that carries the change may break the SDK is checked
+again at the release, below.
 
 ### Releases
 
-The publish workflow compares the SDK of a release tag with a release
-before it of the same major version, before it builds anything:
+The SDK is major version 0: the paths of its modules have no major suffix,
+and its versions follow the minor of tt. For tt `vX.Y.Z` a module gets
+`v0.XYY.P`, `XYY` being `X*100+Y`: tt 3.0 gives `v0.300.P`, tt 3.12
+`v0.312.P`, tt 4.0 `v0.400.P`. A minor of tt of 100 or more is refused. The
+tag of a module is prefixed by its directory, `sdk/v0.300.0` or
+`sdk/cluster/v0.300.0`.
 
-- a stable release, `vX.Y.Z`, with the stable release before it, and fails
-  on an incompatible change: the SDK of a major version stays compatible
-  from one stable release to the next;
-- a pre-release, such as `v3.0.0-alpha.3`, and the first stable release of
-  a major version, with the release just before it, and only warns: until
-  a major version is released its SDK may change;
-- the first release of a major version with nothing.
+Every module of the SDK is tagged before tt is released. The go.mod of tt
+requires every module at its tag, and the release of tt is built on them.
 
-To release an incompatible change on purpose, run the workflow on the tag
-by hand with `allow-incompatible-sdk`:
+`ci/sdk_tags.py` does it, and `sdk-release.yml` runs it on a branch:
 
 ```console
-$ gh workflow run publish.yml --ref v3.1.0 -f allow-incompatible-sdk=true
+$ python3 ci/sdk_tags.py plan v3.1.0       # the version of every module
+$ python3 ci/sdk_tags.py check-sdk v3.1.0  # the go.mod files name them
+$ gh workflow run sdk-release.yml --ref v3 -f tt-version=v3.1.0
 ```
 
-`python3 ci/pr_notes.py api --release v3.1.0 --head HEAD` tells beforehand
-what the check says of `HEAD` released as `v3.1.0`.
+The patch `P` of a module is the one of the version its go.mod names in v3,
+which moves only with a change of the module: a module that changed in a
+patch release of tt has its version moved by hand in the go.mod of tt, and
+`ci/sdk_tags.py bump v3.1.0` writes the versions into every go.mod of the
+repository, the requires of the modules of the SDK of each other among them;
+the `replace` directives stay. The release commit carries it. A new minor of
+tt gives every module its `v0.XYY.0`. A module that changed after its tag
+fails `check-release`, and takes the next patch.
+
+The tags are never moved. `publish.yml` runs `ci/sdk_tags.py check-release`
+on the tag of tt before it builds anything: the path of every module has no
+major suffix, the go.mod of tt requires the module at `v0.XYY.*` of the
+release, the module has its tag, and the tree of the module is the one the
+tag was made at. A release without the tags stops there.
+
+The SDK stays compatible within one minor of tt only. `sdk-release.yml`
+before it makes the tags, and `publish.yml` on the tag of tt, compare the
+SDK of the release with a release before it of the same major version of tt:
+
+- a patch release, `vX.Y.Z` with `Z > 0`, with the stable release before it
+  of the same minor, and fail on an incompatible change: a patch of the SDK,
+  `v0.XYY.P` with `P > 0`, keeps the API of its minor;
+- a new minor, `vX.Y.0`, with the stable release before it, and only report
+  an incompatible change: a new minor of tt may break the SDK;
+- a pre-release, such as `v3.1.0-rc.1`, and the first stable release of a
+  major version, with the release just before it, and only report as well;
+- the first release of a major version with nothing.
+
+To release an incompatible change of a patch on purpose, run both workflows
+with `allow-incompatible-sdk`:
+
+```console
+$ gh workflow run sdk-release.yml --ref v3 -f tt-version=v3.1.1 -f allow-incompatible-sdk=true
+$ gh workflow run publish.yml --ref v3.1.1 -f allow-incompatible-sdk=true
+```
+
+`python3 ci/pr_notes.py api --release v3.1.1 --head HEAD` tells beforehand
+what the check says of `HEAD` released as `v3.1.1`.
 
 ## The documentation
 

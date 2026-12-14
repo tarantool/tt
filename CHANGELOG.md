@@ -9,6 +9,18 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Added
 
+- The modules of the SDK are released with Go tags of their own, made
+  before the release of tt, and the release of tt requires them at those
+  tags. The SDK is major version 0, and its module paths stay without a
+  major suffix, `github.com/tarantool/tt/sdk` and
+  `github.com/tarantool/tt/sdk/<name>`. For tt `vX.Y.Z` a module is
+  `v0.XYY.P`: tt 3.0 has `v0.300.P`, tt 3.12 `v0.312.P`, and the patch `P`
+  grows only with a change of the module; the tags are `sdk/v0.300.0`,
+  `sdk/cluster/v0.300.0` and so on. Within one minor of tt the SDK stays
+  compatible, and a patch release that breaks its API fails; a new minor of
+  tt may change it incompatibly. A module written outside tt requires the
+  SDK of the minor of tt it is built for, `v0.3YY.*` for tt 3.YY, rather
+  than a commit of tt.
 - The watchdog of an instance publishes its live state in `watchdog.json`
   in the run directory of the instance, `<root>/var/run/<app>/<instance>/`,
   while it holds `tt.pid`: its PID and when it started, the PID of the

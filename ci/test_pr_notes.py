@@ -430,11 +430,20 @@ class ReleaseBaseTest(unittest.TestCase):
             # The first stable release of a major version: a warning.
             ("v3.0.0", ("v3.0.0-rc.1", False)),
             ("v4.0.0", ("v4.0.0-alpha.1", False)),
-            # A stable release: the stable one before it, which fails a break.
+            # A patch release: the stable one before it, of the same minor,
+            # which fails a break. The SDK of a minor of tt, v0.XYY.*, stays
+            # compatible.
             ("v3.0.1", ("v3.0.0", True)),
             ("v3.0.2", ("v3.0.1", True)),
-            ("v3.1.0", ("v3.0.1", True)),
             ("v3.1.1", ("v3.1.0", True)),
+            # A new minor: the stable release before it, of another minor,
+            # and a break only warns. The SDK v0.XYY.0 may break the API.
+            ("v3.1.0", ("v3.0.1", False)),
+            ("v3.2.0", ("v3.1.0", False)),
+            ("v3.12.0", ("v3.1.0", False)),
+            # A patch with no stable release of its minor before it: a
+            # warning, there is no API of the minor to keep.
+            ("v3.2.1", ("v3.1.0", False)),
             # Nothing before it in the major version, or no release.
             ("v3.0.0-alpha.1", (None, False)),
             ("v4.0.0-alpha.1", (None, False)),
@@ -450,7 +459,7 @@ class ReleaseCheckTest(Harness):
         super().setUp()
         self.tags = TAGS
 
-    def test_a_break_fails_a_stable_release(self):
+    def test_a_break_fails_a_patch_release(self):
         code, output = self.main("--release", "v3.1.1", diffs=BREAKING)
         self.assertEqual(code, 1)
         self.assertEqual(self.compared, [("v3.1.0-sha", "v3.1.1-sha")])
@@ -473,20 +482,23 @@ class ReleaseCheckTest(Harness):
         self.assertEqual(code, 0)
         self.assertIn("incompatible changes, allowed by --allow-incompatible", output)
 
-    def test_compatible_changes_pass_a_stable_release(self):
+    def test_compatible_changes_pass_a_patch_release(self):
         self.assertEqual(self.main("--release", "v3.1.1", diffs=COMPATIBLE)[0], 0)
 
-    def test_a_break_only_warns_until_a_major_version_is_released(self):
+    def test_a_break_only_warns_outside_a_minor(self):
         for tag, base, kind in [
-            ("v3.2.0-alpha.1", "v3.1.0", "a pre-release"),
-            ("v3.0.0", "v3.0.0-rc.1", "the first stable release"),
+            ("v3.2.0-alpha.1", "v3.1.0", "a pre-release of v3.2"),
+            ("v3.0.0", "v3.0.0-rc.1", "a new minor, v3.0"),
+            ("v3.1.0", "v3.0.1", "a new minor, v3.1"),
+            ("v3.2.0", "v3.1.0", "a new minor, v3.2"),
+            ("v3.2.1", "v3.1.0", "a patch of v3.2 with no stable release of the minor before it"),
         ]:
             with self.subTest(tag=tag), patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}):
                 self.compared = []
                 code, output = self.main("--release", tag, diffs=BREAKING)
                 self.assertEqual(code, 0)
                 self.assertEqual(self.compared, [(f"{base}-sha", f"{tag}-sha")])
-                self.assertIn(f"incompatible changes, allowed for {kind} of v3", output)
+                self.assertIn(f"incompatible changes, allowed for {kind}", output)
                 self.assertIn("::warning title=SDK API::", output)
 
     def test_a_release_to_be_made_of_another_commit(self):
