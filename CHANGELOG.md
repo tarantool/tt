@@ -1762,6 +1762,11 @@ installations: a project of tt 2 is built anew rather than moved in place.
 
 ### Fixed
 
+- `tt instance start` failed in a project directory with spaces or
+  non-ASCII characters, even with a TCP listener in the config. tt uses
+  a relative URI for the default iproto socket when its absolute path
+  cannot be used in a URI. If the relative path is invalid too, tt names
+  the socket path and the offending character before starting the instance.
 - The `namespace` of a component was not checked: `"myapp.native"` was
   built into a directory `myapp.native/` that `require` cannot name, the
   `/` of `"/abs"` was dropped, and `"../evil"` laid the Lua files of the

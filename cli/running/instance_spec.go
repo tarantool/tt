@@ -199,8 +199,7 @@ func scriptSpec(tarantoolPath string, inst *InstanceCtx, opts specOptions) (
 		}
 	}
 
-	_, listenSet := os.LookupEnv("TT_LISTEN")
-	if listen != "" && !listenSet {
+	if listen != "" {
 		env = append(env, "TT_LISTEN="+listen)
 	}
 

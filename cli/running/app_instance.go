@@ -8,9 +8,11 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"syscall"
+	"unicode/utf8"
 
 	goconfig "github.com/tarantool/go-config/v2"
 	"github.com/tarantool/tt/sdk/log"
@@ -581,7 +583,7 @@ func isWithin(path, dir string) bool {
 // there is an error. Either way a path that cannot be bound is an error
 // naming it, rather than a failure to bind inside tarantool.
 func socketArgs(inst *InstanceCtx) (string, string, error) {
-	console, err := appSocketPath(inst.ConsoleSocket, inst.AppDir, false)
+	console, err := appSocketPath(inst, inst.ConsoleSocket, false)
 	if err != nil {
 		return "", "", fmt.Errorf("instance %q of %q: the console socket: %w",
 			inst.InstName, inst.AppName, err)
@@ -600,16 +602,39 @@ func socketArgs(inst *InstanceCtx) (string, string, error) {
 	return console, string(listen), nil
 }
 
-// listenURI returns the URI tarantool listens for iproto on, the binary
-// port of inst: its path, or the path relative to the application directory
-// behind unix/: when it is too long (socketArgs). An instance without a
-// binary port gets an empty URI.
+// Tarantool accepts '|' only in a bare absolute path. A colon, query or
+// fragment can end the socket name without causing a parse error.
+const (
+	socketChars  = "a-zA-Z0-9._~!$&'()*+,;=@/-"
+	socketEscape = "%(?:%|[[:xdigit:]]{1,2}|u[[:xdigit:]]{4})"
+)
+
+var (
+	absoluteSocketPrefix = regexp.MustCompile("^(?:[|" + socketChars + "]|" + socketEscape + ")*")
+	relativeSocketPrefix = regexp.MustCompile("^(?:[" + socketChars + "]|" + socketEscape + ")*")
+	errInvalidSocketURI  = errors.New("not allowed in a Tarantool Unix socket URI")
+)
+
+// listenURI supplies a default even for a TCP listener: Tarantool validates
+// each config source before merging them, so this URI must parse on its own.
 func listenURI(inst *InstanceCtx) (string, error) {
 	if inst.BinaryPort == "" {
 		return "", nil
 	}
 
-	uri, err := appSocketPath(inst.BinaryPort, inst.AppDir, true)
+	source := "TT_IPROTO_LISTEN_DEFAULT"
+	if IsScript(inst) {
+		source = "TT_LISTEN"
+
+		_, inherited := os.LookupEnv(source)
+		_, supplied := inst.Env[source]
+
+		if supplied || inherited {
+			return "", nil
+		}
+	}
+
+	uri, err := appSocketPath(inst, inst.BinaryPort, true)
 	if err != nil {
 		return "", fmt.Errorf("instance %q of %q: the binary port: %w",
 			inst.InstName, inst.AppName, err)
@@ -627,38 +652,78 @@ func listenURI(inst *InstanceCtx) (string, error) {
 				inst.InstName, inst.AppName, err)
 		}
 
-		uri = "unix/:" + uri
+		if prefix := relativeSocketPrefix.FindString(uri); prefix != uri {
+			bad, _ := utf8.DecodeRuneInString(uri[len(prefix):])
+
+			return "", fmt.Errorf("instance %q of %q: cannot use %q for %s (socket %q): "+
+				"%q is %w; rename the path component containing %q", inst.InstName,
+				inst.AppName, unixURIPrefix+uri, source, inst.BinaryPort,
+				bad, errInvalidSocketURI, bad)
+		}
+
+		uri = unixURIPrefix + uri
 	}
 
 	return uri, nil
 }
 
-// appSocketPath returns socketPath when it fits a unix socket address, and
-// the path relative to workDir, the working directory of tarantool, when it
-// does not. The relative path may climb out of workDir with ".." only when
-// outside is set.
-//
-// The relative path is taken between the physical paths, with the links
-// resolved: the kernel resolves ".." in the physical tree, so ".." out of a
-// directory reached through a link would lead elsewhere than the path says,
-// and tarantool compares a path with its working directory as getcwd
-// reports it, with the links resolved.
-func appSocketPath(socketPath, workDir string, outside bool) (string, error) {
-	if verifySocketLength(socketPath) == nil {
+// Keep a local symlink such as run -> /data/тест in the URI. For paths
+// that climb out of dir, resolve the links first: the kernel interprets
+// ".." relative to the physical directory.
+func relativeSocketPath(dir, target string) (string, error) {
+	rel, err := filepath.Rel(dir, target)
+	if err == nil && filepath.IsLocal(rel) && relativeSocketPrefix.FindString(rel) == rel &&
+		verifySocketLength(rel) == nil {
+		return rel, nil
+	}
+
+	rel, err = filepath.Rel(physicalPath(dir), physicalPath(target))
+	if err != nil {
+		return "", fmt.Errorf("shortening the socket path %q: %w", target, err)
+	}
+
+	return rel, nil
+}
+
+// Tarantool turns the console path into a unix/: URI too. If the project
+// was reached through a symlink it may not recognize the absolute path as
+// local, so give it a relative path when the prefix is not URI-safe.
+func appSocketPath(inst *InstanceCtx, socketPath string, iproto bool) (string, error) {
+	prefix := relativeSocketPrefix
+	if iproto {
+		prefix = absoluteSocketPrefix
+	}
+
+	fits := verifySocketLength(socketPath) == nil
+	if fits && prefix.FindString(socketPath) == socketPath {
 		return socketPath, nil
 	}
 
 	const hint = "shorten the scope root, the application name or the instance name"
 
-	rel, err := filepath.Rel(physicalPath(workDir), physicalPath(socketPath))
+	// The console is opened before box.cfg changes the working directory.
+	// Tarantool resolves its path against process.work_dir first, then
+	// shortens it only if the result lies under the application directory.
+	rel, err := relativeSocketPath(inst.AppDir, socketPath)
 	if err != nil {
-		return "", fmt.Errorf("shortening the socket path %q: %w", socketPath, err)
+		return "", err
 	}
 
-	if !outside && !filepath.IsLocal(rel) {
+	if !iproto && !filepath.IsLocal(rel) {
+		if fits {
+			return socketPath, nil
+		}
+
 		return "", fmt.Errorf("%w%d symbols: %q, and it is outside of the working "+
 			"directory %s, where tarantool binds it by the full path; %s",
-			errSocketPathIsLongerThanSymbols, socketPathLimit()-1, socketPath, workDir, hint)
+			errSocketPathIsLongerThanSymbols, socketPathLimit()-1, socketPath, inst.AppDir, hint)
+	}
+
+	if workDir := WorkDir(inst); workDir != inst.AppDir {
+		rel, err = relativeSocketPath(workDir, socketPath)
+		if err != nil {
+			return "", err
+		}
 	}
 
 	err = verifySocketLength(rel)
