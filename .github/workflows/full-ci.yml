@@ -39,7 +39,7 @@ jobs:
     runs-on: ubuntu-22.04
     strategy:
       matrix:
-        tarantool-version: ["1.10", "2.10", "3.0"]
+        tarantool-version: ["1.10.15", "2.11", "3.0"]
         include:
           - tarantool-version: "3.8"
             suite: backup
@@ -359,7 +359,7 @@ jobs:
     runs-on: ubuntu-22.04
     strategy:
       matrix:
-        tarantool-version: ["1.10", "2.10"]
+        tarantool-version: ["1.10.15", "2.11"]
       fail-fast: false
     steps:
       # `ref` as merge request is needed for pull_request_target because this
@@ -412,7 +412,7 @@ jobs:
       - name: Prepare CE env
         uses: ./.github/actions/prepare-ce-test-env
         with:
-          tarantool-version: '2.10.6'
+          tarantool-version: '2.11'
           skip-tarantool-install: true
 
       - name: Install dependencies
