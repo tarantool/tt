@@ -75,7 +75,7 @@ def offline(tmp_path):
 # ##### #
 
 
-def test_rocks_module(tt_cmd, tmp_path):
+def test_rocks_module(tt_cmd, tmp_path, check_outage):
     rc, output = run_command_and_get_output(
         [tt_cmd, "rocks", "help"],
         cwd=tmp_path,
@@ -89,7 +89,9 @@ def test_rocks_module(tt_cmd, tmp_path):
         cwd=tmp_path,
         env=dict(os.environ, PWD=tmp_path),
     )
-    assert rc == 0
+    if rc != 0 or "Rockspecs and source rocks:\n" not in output:
+        check_outage("rocks", output)
+    assert rc == 0, output
     assert "Rockspecs and source rocks:\n" in output
 
     rc, output = run_command_and_get_output(
@@ -97,7 +99,9 @@ def test_rocks_module(tt_cmd, tmp_path):
         cwd=tmp_path,
         env=dict(os.environ, PWD=tmp_path),
     )
-    assert rc == 0
+    if rc != 0:
+        check_outage("rocks", output)
+    assert rc == 0, output
     assert os.path.isfile(f"{tmp_path}/.rocks/share/tarantool/queue/init.lua")
 
     rc, output = run_command_and_get_output(
@@ -322,7 +326,7 @@ def test_rocks_admin_module(tt_cmd, tmp_path):
     assert not os.path.exists(f"{tmp_path}/rocks_repo/testapp-scm-1.rockspec")
 
 
-def test_rocks_install_remote(tt_cmd, tmp_path):
+def test_rocks_install_remote(tt_cmd, tmp_path, check_outage):
     # The CMakeLists.txt of stat asks for a CMake older than 3.5, which tt
     # makes CMake 4 configure (no_cmake_policy_env).
     rc, output = run_command_and_get_output(
@@ -330,7 +334,9 @@ def test_rocks_install_remote(tt_cmd, tmp_path):
         cwd=tmp_path,
         env=no_cmake_policy_env(dict(os.environ, PWD=tmp_path)),
     )
-    assert rc == 0
+    if rc != 0:
+        check_outage("rocks", output)
+    assert rc == 0, output
     assert "Installing http://rocks.tarantool.org/stat" in output
 
 

@@ -598,6 +598,7 @@ def elf_section_names(path):
 @pytest.mark.parametrize("product,version", [("tt", "2.15.0"), ("tarantool", "3.7.1")])
 def test_install_community_prebuilt_release(
     tt_cmd,
+    check_outage,
     tmp_path,
     monkeypatch,
     product,
@@ -630,6 +631,8 @@ def test_install_community_prebuilt_release(
         [tt_cmd, "binary", "install", product, version, "--scope", "project", *flags],
         cwd=tmp_path,
     )
+    if rc != 0 and product == "tarantool":
+        check_outage("rws", output)
     assert rc == 0, output
     assert (
         "Downloading tt binary..."
@@ -688,7 +691,13 @@ def path_without_git(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("version", ["3.7.1", "3.7"])
-def test_install_tarantool_prebuilt_without_git(tt_cmd, tmp_path, monkeypatch, version):
+def test_install_tarantool_prebuilt_without_git(
+    tt_cmd,
+    tmp_path,
+    monkeypatch,
+    version,
+    check_outage,
+):
     """A release, or the newest one of a mask, is found among the prebuilt
     builds of rws.tarantool.org rather than among the Git tags."""
     arch = platform.machine().lower()
@@ -706,6 +715,8 @@ def test_install_tarantool_prebuilt_without_git(tt_cmd, tmp_path, monkeypatch, v
         [tt_cmd, "binary", "install", "tarantool", version, "--scope", "project"],
         cwd=tmp_path,
     )
+    if rc != 0:
+        check_outage("rws", output)
     assert rc == 0, output
     installed = re.search(r"Installing prebuilt tarantool=(3\.7\.\d+)\n", output)
     assert installed, output
@@ -912,7 +923,14 @@ def scope_install_image():
         ("system", "/opt/tarantool", "0"),
     ],
 )
-def test_install_scope_lifecycle_in_docker(tt_cmd, scope_install_image, scope, root, uid):
+def test_install_scope_lifecycle_in_docker(
+    tt_cmd,
+    scope_install_image,
+    scope,
+    root,
+    uid,
+    check_outage,
+):
     # All installation directories belong to the disposable container. Downloads
     # use the real GitHub tag list and RWS packages, as a normal install does.
     script = r"""
@@ -1009,6 +1027,8 @@ assert_scope_isolated
             text=True,
             timeout=300,
         )
+        if result.returncode != 0:
+            check_outage("rws", result.stderr)
         assert result.returncode == 0, result.stdout + result.stderr
     finally:
         subprocess.run(["docker", "rm", "--force", container], capture_output=True, timeout=30)

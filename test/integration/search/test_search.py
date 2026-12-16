@@ -243,7 +243,7 @@ def test_search_hides_entrypoint_tags(tt_cmd, tmp_path, all_tags):
         assert output.splitlines() == ["3.8.0", "master"]
 
 
-def test_search_tarantool_without_git(tt_cmd, tmp_path):
+def test_search_tarantool_without_git(tt_cmd, tmp_path, check_outage):
     """Without git, search lists the releases of rws.tarantool.org with a
     prebuilt build for the host, marked as the Git tags are, and says that
     it lists only those."""
@@ -264,6 +264,8 @@ def test_search_tarantool_without_git(tt_cmd, tmp_path):
         capture_output=True,
         text=True,
     )
+    if process.returncode != 0:
+        check_outage("rws", process.stderr)
     assert process.returncode == 0, process.stderr
     goarch = "amd64" if arch in ("x86_64", "amd64") else "arm64"
     assert (
