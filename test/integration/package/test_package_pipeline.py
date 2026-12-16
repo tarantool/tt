@@ -809,7 +809,8 @@ def test_install_takes_the_tt_pack_bundled(tt_cmd, tmp_path):
     assert match, lock
     bundled = match[1]
     prerelease = "-" in bundled or "+" in bundled
-    assert ("a prerelease build" in result.stderr) == prerelease, result.stderr
+    warning = f"tt {bundled}, a prerelease build"
+    assert (warning in result.stderr) == prerelease, result.stderr
 
     host = tmp_path / "host"
     host.mkdir()
@@ -824,7 +825,7 @@ def test_install_takes_the_tt_pack_bundled(tt_cmd, tmp_path):
     assert result.returncode == 0, result.stderr
     assert "does not satisfy" not in result.stderr
     assert "cannot name a tt binary installation" not in result.stderr
-    assert ("a prerelease build" in result.stderr) == prerelease, result.stderr
+    assert (warning in result.stderr) == prerelease, result.stderr
 
     installation = host / ".tarantool" / "versions" / "tt" / f"tt_{bundled}"
     assert (installation / "tt").is_file()
