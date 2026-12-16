@@ -11,7 +11,7 @@ from utils import run_command_and_get_output
 
 
 @pytest.mark.slow_ee
-def test_search_ee(tt_cmd, tmp_path):
+def test_search_ee(tt_cmd, tmp_path, check_outage):
     # tt binary search tarantool-ee lists the customer zone, which asks for
     # the credentials CI passes in these variables, else prompts for them.
     if not (os.environ.get("TT_CLI_EE_USERNAME") and os.environ.get("TT_CLI_EE_PASSWORD")):
@@ -23,6 +23,8 @@ def test_search_ee(tt_cmd, tmp_path):
             cwd=tmp_path,
             env=dict(os.environ, PWD=tmp_path),
         )
+        if rc != 0:
+            check_outage("customer-zone", output)
         assert rc == 0, output
         versions = re.findall(r"(\d+)\.(\d+)\.\d+", output)
         assert versions, output
