@@ -259,6 +259,13 @@ func UninstallProgram(uninstallCtx UninstallCtx) error {
 		}
 
 		programVersion, err = binary.MatchInstalledVersion(program, programVersion, installed)
+	case isCommitHash(programVersion):
+		installed, readErr := getVersions(program, root)
+		if readErr != nil {
+			return readErr
+		}
+
+		programVersion, err = matchInstalledCommit(programVersion, installed)
 	}
 
 	requested := programVersion
@@ -417,6 +424,25 @@ func getDefault(program binary.Program, root string) (string, error) {
 		return "", fmt.Errorf("%s%wplease specify the version to uninstall",
 			program, errMultipleInstalledVersions)
 	}
+}
+
+// isCommitHash reports whether a requested version is a full or abbreviated commit.
+func isCommitHash(requested string) bool {
+	isHash, _ := binary.IsValidCommitHash(requested)
+
+	return isHash
+}
+
+// matchInstalledCommit resolves a commit to the installed name install gave it:
+// install keeps only the first MinCommitHashLength characters of the commit.
+func matchInstalledCommit(requested string, installed []string) (string, error) {
+	for _, candidate := range installed {
+		if isCommitHash(candidate) && strings.HasPrefix(requested, candidate) {
+			return candidate, nil
+		}
+	}
+
+	return "", fmt.Errorf("%w: %q", version.ErrInstalledVersionNotFound, requested)
 }
 
 // GetList generates version completions from exactly the selected scope.
