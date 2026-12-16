@@ -60,6 +60,20 @@ func TestParseHistoryCells(t *testing.T) {
 	})
 }
 
+func TestHistoryAppendSkipsConsecutiveDuplicates(t *testing.T) {
+	history, err := newCommandHistory("", 20)
+	require.NoError(t, err)
+
+	history.appendCommand("box.info()")
+	history.appendCommand("box.slab.info()")
+	history.appendCommand("box.slab.info()")
+	history.appendCommand("box.slab.info()")
+	history.appendCommand("box.info()")
+
+	assert.Equal(t, []string{"box.info()", "box.slab.info()", "box.info()"}, history.commands)
+	assert.Len(t, history.timestamps, 3)
+}
+
 func TestHistoryAppend(t *testing.T) {
 	limit := 20
 
