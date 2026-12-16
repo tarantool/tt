@@ -98,8 +98,13 @@ func (history *commandHistory) load() error {
 	return nil
 }
 
-// appendCommand appends new command to the history.
-func (history *commandHistory) appendCommand(command string) {
+// appendCommand appends new command to the history. It returns false and
+// does nothing if the command repeats the last one, as the built-in console does.
+func (history *commandHistory) appendCommand(command string) bool {
+	if len(history.commands) > 0 && history.commands[len(history.commands)-1] == command {
+		return false
+	}
+
 	history.commands = append(history.commands, command)
 	history.timestamps = append(history.timestamps, time.Now().Unix())
 
@@ -107,6 +112,8 @@ func (history *commandHistory) appendCommand(command string) {
 		history.commands = history.commands[1:]
 		history.timestamps = history.timestamps[1:]
 	}
+
+	return true
 }
 
 // writeToFile writes console history to the file.

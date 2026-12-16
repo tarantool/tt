@@ -268,16 +268,20 @@ func getExecutor(console *Console, connectCtx ConnectCtx) (func(string), error) 
 		}
 
 		trimmedInput := strings.TrimSpace(console.input)
+		// A command repeating the last one is not added to the history.
+		isNew := true
 		if console.history != nil {
-			console.history.appendCommand(trimmedInput)
+			isNew = console.history.appendCommand(trimmedInput)
 
-			err := console.history.writeToFile()
-			if err != nil {
-				log.Debug(err.Error())
+			if isNew {
+				err := console.history.writeToFile()
+				if err != nil {
+					log.Debug(err.Error())
+				}
 			}
 		}
 
-		if console.prompt != nil {
+		if isNew && console.prompt != nil {
 			err := console.prompt.PushToHistory(trimmedInput)
 			if err != nil {
 				log.Debug(err.Error())
