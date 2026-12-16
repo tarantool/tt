@@ -202,12 +202,10 @@ func staleTailBackups(current group, opts Options) []Backup {
 
 // isStale reports whether every manifest of a chain is older than --orphan-age.
 func isStale(current group, opts Options) bool {
-	cutoff := opts.Now.Add(-opts.OrphanAge)
 	for _, entry := range current.entries {
 		// A manifest without a creation time cannot be shown to be old enough;
 		// treating the zero time as "ancient" would delete a fresh upload.
-		created := entry.Manifest.CreationTime
-		if created.IsZero() || !created.Before(cutoff) {
+		if !opts.pastOrphanAge(entry.Manifest.CreationTime) {
 			return false
 		}
 	}
@@ -329,10 +327,17 @@ const cannotEmptyNote = "gc never deletes every chain: to wipe a storage, remove
 func planNotes(groups []group, opts Options) []string {
 	notes := make([]string, 0, len(groups)+1)
 
-	if !opts.hasRetentionRule() {
+	switch {
+	case !opts.collectsOrphans():
 		return append(notes,
-			"no retention rule given: pass --keep-full and/or --keep-days "+
-				"for gc to delete anything",
+			"no rule given: pass --keep-full and/or --keep-days to delete "+
+				"backup chains, --orphans to delete dangling archives",
+			cannotEmptyNote,
+		)
+	case !opts.hasRetentionRule():
+		return append(notes,
+			"no retention rule given: backup chains were left alone; pass "+
+				"--keep-full and/or --keep-days to delete them",
 			cannotEmptyNote,
 		)
 	}

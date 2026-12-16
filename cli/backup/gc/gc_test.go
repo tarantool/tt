@@ -29,7 +29,93 @@ func TestGcWithoutRetentionRuleIsNoOp(t *testing.T) {
 	require.Zero(t, result.Orphans)
 	require.Equal(t, before, f.store.keys())
 	require.Empty(t, f.store.deletes)
-	require.True(t, containsNote(plan, "no retention rule given"))
+	require.True(t, containsNote(plan, "no rule given"))
+}
+
+func TestGcOrphansWithoutRetentionRuleCollectsDanglingArchivesOnly(t *testing.T) {
+	f := newFixture(t)
+	f.addChain("2026-01-01", 60*day, 59*day)
+	f.addChain("2026-02-25", 1*day)
+	// A tail that lost its full backup, old enough for the stale-tail rule: it is
+	// a chain, so only a retention rule may delete it.
+	f.addBackup(backupSpec{
+		id: "2026-01-05-orphan", previous: "2026-01-04", base: "2026-01-04",
+		backupType: backup.BackupTypeIncremental, age: 40 * day,
+		vclockBegin: 100, vclockEnd: 200,
+	})
+	old := f.addArchive("2026-01-15-abandoned", 30*day)
+	young := f.addArchive("2026-02-24-abandoned", 2*time.Hour)
+	before := f.store.keys()
+
+	plan, result := f.run(Options{Orphans: true, OrphanAge: day})
+
+	require.Equal(t, []string{old}, orphanKeys(plan))
+	require.Empty(t, deletedBackupIDs(plan))
+	require.Equal(t, 1, result.Orphans)
+	require.Zero(t, result.Backups)
+	require.Equal(t, []string{old}, f.store.deletes)
+	require.Equal(t, slices.DeleteFunc(before, func(key string) bool { return key == old }),
+		f.store.keys())
+	require.Contains(t, f.store.keys(), young)
+	require.True(t, containsNote(plan, "backup chains were left alone"))
+}
+
+func TestGcZeroOrphanAgeCollectsEveryDanglingArchive(t *testing.T) {
+	f := newFixture(t)
+	f.addChain("2026-01-01", 60*day)
+	old := f.addArchive("2026-01-15-abandoned", 30*day)
+	// Written this very moment, and above every manifest: with an age it would
+	// be an upload in progress, with none it is a dangling archive like any.
+	fresh := f.addArchive("2026-02-28-uploading", 0)
+	unknownTime := f.addArchive("2026-01-20-abandoned", 0)
+	f.store.modified[unknownTime] = time.Time{}
+
+	plan, result := f.run(Options{Orphans: true, OrphanAge: 0})
+
+	require.Equal(t, []string{old, unknownTime, fresh}, orphanKeys(plan))
+	require.Equal(t, 3, result.Orphans)
+	require.Empty(t, deletedBackupIDs(plan))
+}
+
+func TestGcZeroOrphanAgeCollectsAFreshTailUnderARetentionRule(t *testing.T) {
+	f := newFixture(t)
+	f.addChain("2026-02-25", 1*day)
+	f.addBackup(backupSpec{
+		id: "2026-02-26-orphan", previous: "2026-02-24", base: "2026-02-24",
+		backupType: backup.BackupTypeIncremental, age: 2 * time.Hour,
+		vclockBegin: 100, vclockEnd: 200,
+	})
+
+	plan, _ := f.run(Options{KeepFull: 1, OrphanAge: 0})
+
+	require.Equal(t, []string{"2026-02-26-orphan"}, deletedBackupIDs(plan))
+}
+
+func TestGcRefusesANegativeOrphanAge(t *testing.T) {
+	f := newFixture(t)
+	f.addChain("2026-01-01", 60*day)
+	f.addArchive("2026-01-15-abandoned", 30*day)
+	before := f.store.keys()
+
+	_, err := BuildPlan(t.Context(), f.store, Options{Orphans: true, OrphanAge: -time.Second})
+
+	require.ErrorIs(t, err, ErrNegativeOrphanAge)
+	require.Equal(t, before, f.store.keys())
+}
+
+func TestGcOrphansKeepsAnUploadInFlight(t *testing.T) {
+	// --orphans alone keeps every safety the retention rules give dangling
+	// archives: one above the newest manifest is an upload in progress.
+	f := newFixture(t)
+	f.addChain("2026-01-01", 60*day)
+	inFlight := f.addArchive("2026-02-28-uploading", 30*time.Minute)
+
+	plan, result := f.run(Options{Orphans: true, OrphanAge: time.Hour})
+
+	require.Empty(t, orphanKeys(plan))
+	require.Zero(t, result.Orphans)
+	require.Contains(t, f.store.keys(), inFlight)
+	require.True(t, containsNote(plan, "newer than the newest manifest"))
 }
 
 func TestGcKeepFullDeletesOlderChains(t *testing.T) {
@@ -375,7 +461,7 @@ func TestGcKeepsForkedChainOutOfTheKeepFullCount(t *testing.T) {
 	})
 	f.addChain("2026-02-25", 1*day)
 
-	plan, _ := f.run(Options{KeepFull: 2})
+	plan, _ := f.run(Options{KeepFull: 2, OrphanAge: DefaultOrphanAge})
 
 	require.Equal(t, []string{"2026-01-01"}, deletedBackupIDs(plan))
 }

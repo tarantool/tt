@@ -70,7 +70,7 @@ def test_gc_without_retention_rule_is_noop(tt, storage):
     assert report["plan"]["backups"] == []
     assert report["result"]["backups_deleted"] == 0
     assert storage.keys() == before
-    assert any("no retention rule" in note for note in report["plan"]["notes"])
+    assert any("no rule given" in note for note in report["plan"]["notes"])
 
 
 @pytest.mark.parametrize("storage", STORAGE_BACKENDS, indirect=True)
@@ -278,6 +278,57 @@ def test_gc_deletes_old_dangling_archive(tt, tmp_path):
     assert report["result"]["orphans_deleted"] == 1
     assert old not in storage.keys()
     assert young in storage.keys()
+
+
+def test_gc_orphan_age_alone_is_refused(tt, tmp_path):
+    # An age is no rule: alone it used to make a run that quietly deleted
+    # nothing, which reads as "nothing is old enough".
+    storage = FileStorage(str(tmp_path / "backups"))
+    write_chain(storage, "2026-02-20-full", 1)
+    dangling = archive_key("2026-01-10-abandoned")
+    storage.put(dangling, b"dangling")
+    storage.set_age(dangling, 30)
+
+    rc, out = backup_gc(tt, storage.uri, orphan_age="5s")
+
+    assert rc != GC_OK
+    assert "pass --orphans, --keep-full or --keep-days" in out
+    assert dangling in storage.keys()
+
+
+def test_gc_orphans_without_retention_rule(tt, tmp_path):
+    storage = FileStorage(str(tmp_path / "backups"))
+    write_chain(storage, "2026-01-01-full", 60)
+    write_chain(storage, "2026-02-20-full", 1)
+    old = archive_key("2026-01-10-abandoned")
+    young = archive_key("2026-02-19-abandoned")
+    storage.put(old, b"dangling")
+    storage.put(young, b"dangling")
+    storage.set_age(old, 30)
+    manifests = [key for key in storage.keys() if key.startswith("manifests/")]
+
+    report = gc_json(tt, storage, orphans=True, orphan_age="24h")
+
+    assert orphan_keys(report) == [old]
+    assert deleted_backup_ids(report) == []
+    assert report["result"]["orphans_deleted"] == 1
+    assert old not in storage.keys()
+    assert young in storage.keys()
+    assert [key for key in storage.keys() if key.startswith("manifests/")] == manifests
+
+
+def test_gc_zero_orphan_age_collects_every_dangling_archive(tt, tmp_path):
+    storage = FileStorage(str(tmp_path / "backups"))
+    write_chain(storage, "2026-01-01-full", 1)
+    # Above every manifest and written just now: an upload in progress under
+    # any positive age, a dangling archive like any other under zero.
+    fresh = archive_key("2026-02-28-uploading")
+    storage.put(fresh, b"dangling")
+
+    report = gc_json(tt, storage, orphans=True, orphan_age="0")
+
+    assert orphan_keys(report) == [fresh]
+    assert fresh not in storage.keys()
 
 
 def test_gc_keeps_archive_newer_than_every_manifest(tt, tmp_path):

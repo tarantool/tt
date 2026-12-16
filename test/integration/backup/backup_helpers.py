@@ -197,6 +197,7 @@ def backup_gc(
     storage_uri,
     keep_full=None,
     keep_days=None,
+    orphans=False,
     orphan_age=None,
     dry_run=False,
     fmt=None,
@@ -210,6 +211,8 @@ def backup_gc(
         args.extend(["--keep-full", str(keep_full)])
     if keep_days is not None:
         args.extend(["--keep-days", str(keep_days)])
+    if orphans:
+        args.append("--orphans")
     if orphan_age is not None:
         args.extend(["--orphan-age", orphan_age])
     if dry_run:

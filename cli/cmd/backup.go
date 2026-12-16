@@ -61,6 +61,7 @@ var (
 	backupGcTimeout   time.Duration
 	backupGcKeepFull  int
 	backupGcKeepDays  int
+	backupGcOrphans   bool
 	backupGcOrphanAge time.Duration
 	backupGcDryRun    bool
 
@@ -1163,11 +1164,17 @@ func newBackupGcCmd() *cobra.Command {
 	Chains with problems (a fork, a tail whose full backup is gone) are left
 	for 'tt backup verify' to report.
 
+	Rules say what may be deleted: --keep-full and --keep-days select backup
+	chains and collect dangling archives as well, --orphans collects dangling
+	archives alone. Without a rule gc deletes nothing. --orphan-age is no
+	rule: it only sets how old a dangling archive must be to go.
+
 	A dangling archive is re-checked with a direct read of its manifest just
 	before it is deleted, so a run may keep an archive its plan listed.`,
 		Example: `$ tt backup gc --backup-storage=file:///var/backups --keep-full 3 --dry-run
   $ tt backup gc --backup-storage=file:///var/backups --keep-days 30
-  $ tt backup gc --backup-storage=file:///var/backups --keep-full 2 --keep-days 7`,
+  $ tt backup gc --backup-storage=file:///var/backups --keep-full 2 --keep-days 7
+  $ tt backup gc --backup-storage=file:///var/backups --orphans --orphan-age 1h`,
 		Args: cobra.NoArgs,
 		RunE: runBackupGc,
 	}
@@ -1175,12 +1182,16 @@ func newBackupGcCmd() *cobra.Command {
 	addBackupStorageFlags(cmd)
 	cmd.Flags().IntVar(&backupGcKeepFull, "keep-full", 0,
 		"keep the last N healthy backup chains; "+
-			"without --keep-full or --keep-days nothing is deleted at all")
+			"without --keep-full or --keep-days no backup is deleted at all")
 	cmd.Flags().IntVar(&backupGcKeepDays, "keep-days", 0,
 		"keep backups created within the last D days")
+	cmd.Flags().BoolVar(&backupGcOrphans, "orphans", false,
+		"delete dangling archives older than --orphan-age, even without "+
+			"--keep-full or --keep-days")
 	cmd.Flags().DurationVar(&backupGcOrphanAge, "orphan-age", gc.DefaultOrphanAge,
 		"minimum age before a dangling archive or a problem chain tail "+
-			"is deleted; 0 means the default")
+			"is deleted; 0 means any age, including an upload in progress; "+
+			"deletes nothing by itself")
 	cmd.Flags().BoolVar(&backupGcDryRun, "dry-run", false,
 		"report what would be deleted without deleting anything; "+
 			"a real run reports what it kept vs what the plan listed")
@@ -1207,7 +1218,15 @@ func runBackupGc(cmd *cobra.Command, args []string) error {
 	}
 
 	if backupGcOrphanAge < 0 {
-		return fmt.Errorf("--orphan-age must not be negative")
+		return fmt.Errorf("--orphan-age must not be negative, got %s", backupGcOrphanAge)
+	}
+
+	// An age alone used to make a run that quietly deleted nothing, which reads
+	// as "nothing is old enough" rather than "nothing was asked for".
+	hasRule := backupGcOrphans || backupGcKeepFull > 0 || backupGcKeepDays > 0
+	if cmd.Flags().Changed("orphan-age") && !hasRule {
+		return fmt.Errorf("--orphan-age only sets an age and deletes nothing by " +
+			"itself: pass --orphans, --keep-full or --keep-days")
 	}
 
 	store, err := openBackupStorage()
@@ -1221,6 +1240,7 @@ func runBackupGc(cmd *cobra.Command, args []string) error {
 	plan, err := gc.BuildPlan(ctx, store, gc.Options{
 		KeepFull:  backupGcKeepFull,
 		KeepDays:  backupGcKeepDays,
+		Orphans:   backupGcOrphans,
 		OrphanAge: backupGcOrphanAge,
 	})
 	if err != nil {
