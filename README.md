@@ -7,10 +7,7 @@
 
 # Tarantool CLI
 
-> [!WARNING]
-> The `v3` branch is under heavy development. Expect breaking changes and
-> unstable APIs.
-
+[![Documentation][docs-badge]][docs-url]
 [![Go Reference][godoc-badge]][godoc-url]
 [![Go Report][report-badge]][report-url]
 [![Release][release-badge]][release-url]
@@ -21,6 +18,7 @@ Tarantool-based applications.
 
 ## Contents
 
+- [Documentation](#documentation)
 - [Intro](#intro)
 - [Getting started](#getting-started)
   + [Installation](#installation)
@@ -53,6 +51,13 @@ Tarantool-based applications.
 - [Migration from older TT versions](doc/migration_from_older_versions.md)
 - [Known issues](doc/known_issues.md)
 - [Commands](#commands)
+
+## Documentation
+
+The full documentation for `tt` is available at
+[tarantool.github.io/tt][docs-url]
+([Russian](https://tarantool.github.io/tt/ru/)). It includes getting-started
+guides, concepts, how-to articles, and the command reference.
 
 ## Intro
 
@@ -1457,6 +1462,9 @@ Common description. For a detailed description, use `tt help command` .
 - `completion` - generate autocomplete for a specified shell.
 - `help` - display help for any command; `tt help errors` describes the exit
     codes.
+
+[docs-badge]: https://img.shields.io/badge/Docs-tarantool.github.io%2Ftt-blue?labelColor=2d3532
+[docs-url]: https://tarantool.github.io/tt/
 
 [godoc-badge]: https://pkg.go.dev/badge/github.com/tarantool/tt.svg
 [godoc-url]: https://pkg.go.dev/github.com/tarantool/tt
