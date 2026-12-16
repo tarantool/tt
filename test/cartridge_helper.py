@@ -8,6 +8,7 @@ import yaml
 
 from utils import (
     find_ports,
+    get_tarantool_version,
     log_file,
     log_path,
     pid_file,
@@ -196,6 +197,14 @@ class CartridgeApp:
         cmd = [self.tt_cmd, "create", "-s", "cartridge", "--name", cartridge_name, "-f"]
         rc, _ = run_command_and_get_output(cmd, cwd=self.workdir)
         assert rc == 0
+
+        # Cartridge scm depends on vshard 1.0, which requires Tarantool 2.11 or newer.
+        if get_tarantool_version() < (2, 11):
+            rockspec = self.workdir / cartridge_name / f"{cartridge_name}-scm-1.rockspec"
+            spec = rockspec.read_text()
+            dependency = "'cartridge >= 2.8.3-1'"
+            assert dependency in spec
+            rockspec.write_text(spec.replace(dependency, "'cartridge == 2.18.1-1'"))
 
         # Set instances config.
         with open(os.path.join(self.workdir, cartridge_name, "instances.yml"), "w") as f:
