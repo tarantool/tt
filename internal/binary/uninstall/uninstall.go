@@ -268,10 +268,8 @@ func UninstallProgram(uninstallCtx UninstallCtx) error {
 		programVersion, err = matchInstalledCommit(programVersion, installed)
 	}
 
-	requested := programVersion
-
 	if errors.Is(err, version.ErrInstalledVersionNotFound) {
-		return notInstalled(program, requested, root)
+		return notInstalled(program, uninstallCtx.Version, root)
 	}
 
 	if err != nil {
@@ -299,7 +297,7 @@ func UninstallProgram(uninstallCtx UninstallCtx) error {
 	}
 
 	if errors.Is(err, errNotInstalled) {
-		return notInstalled(program, requested, root)
+		return notInstalled(program, programVersion, root)
 	}
 
 	if err != nil {
@@ -433,16 +431,29 @@ func isCommitHash(requested string) bool {
 	return isHash
 }
 
-// matchInstalledCommit resolves a commit to the installed name install gave it:
-// install keeps only the first MinCommitHashLength characters of the commit.
+// matchInstalledCommit prefers an exact name over an abbreviated installation ID.
 func matchInstalledCommit(requested string, installed []string) (string, error) {
+	var matches []string
+
 	for _, candidate := range installed {
-		if isCommitHash(candidate) && strings.HasPrefix(requested, candidate) {
+		if candidate == requested {
 			return candidate, nil
+		}
+
+		if strings.HasPrefix(requested, candidate) && isCommitHash(candidate) {
+			matches = append(matches, candidate)
 		}
 	}
 
-	return "", fmt.Errorf("%w: %q", version.ErrInstalledVersionNotFound, requested)
+	switch len(matches) {
+	case 0:
+		return "", fmt.Errorf("%w: %q", version.ErrInstalledVersionNotFound, requested)
+	case 1:
+		return matches[0], nil
+	default:
+		return "", fmt.Errorf("%w %q: %s; specify an exact installed name",
+			version.ErrAmbiguousInstalledVersion, requested, strings.Join(matches, ", "))
+	}
 }
 
 // GetList generates version completions from exactly the selected scope.

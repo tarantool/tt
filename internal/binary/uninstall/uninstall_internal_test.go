@@ -234,6 +234,10 @@ func TestUninstallBundleVersionRequests(t *testing.T) {
 				require.ErrorIs(t, err, testCase.wantErr)
 				assert.Equal(t, before, snapshotScope(t, root))
 
+				if errors.Is(err, errNotInstalled) {
+					require.ErrorContains(t, err, testCase.requested+" is not installed")
+				}
+
 				if errors.Is(testCase.wantErr, version.ErrAmbiguousInstalledVersion) {
 					for _, installed := range testCase.installed {
 						require.ErrorContains(t, err, installed)
@@ -376,6 +380,9 @@ func TestUninstallTtVersionFormats(t *testing.T) {
 		{"no_reverse_fallback", []string{"3.0.0"}, "v3.0.0", ""},
 		{"master", []string{"master"}, "master", "master"},
 		{"commit", []string{"abcdef0"}, "abcdef0", "abcdef0"},
+		{"missing_commit", []string{"abcdef0"}, "deadbeefcafe", ""},
+		{"exact_commit", []string{"94ba971", "94ba971f", "94ba971fb460"},
+			"94ba971fb460", "94ba971fb460"},
 	}
 
 	for _, testCase := range testCases {
@@ -390,6 +397,7 @@ func TestUninstallTtVersionFormats(t *testing.T) {
 
 			if testCase.removed == "" {
 				require.ErrorIs(t, err, errNotInstalled)
+				require.ErrorContains(t, err, testCase.requested+" is not installed")
 			} else {
 				require.NoError(t, err)
 			}
@@ -416,6 +424,21 @@ func TestUninstallTtLongCommitHash(t *testing.T) {
 	ctx := uninstallContext(binary.ScopeProject, binary.ProgramTt, "94ba971fb460")
 	require.NoError(t, UninstallProgram(ctx))
 	assertMissing(t, installed)
+}
+
+func TestUninstallAmbiguousCommit(t *testing.T) {
+	root := projectRoot(t)
+	active := installVersion(t, root, binary.ProgramTt, "94ba971")
+	linkInstallation(t, root, binary.ProgramTt, active)
+	installVersion(t, root, binary.ProgramTt, "94ba971f")
+
+	before := snapshotScope(t, root)
+	ctx := uninstallContext(binary.ScopeProject, binary.ProgramTt, "94ba971fb460")
+	err := UninstallProgram(ctx)
+	require.ErrorIs(t, err, version.ErrAmbiguousInstalledVersion)
+	require.ErrorContains(t, err, ctx.Version)
+	require.ErrorContains(t, err, "94ba971, 94ba971f")
+	assert.Equal(t, before, snapshotScope(t, root))
 }
 
 func TestSearchLatestVersion(t *testing.T) {
