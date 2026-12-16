@@ -9,9 +9,24 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Added
 
+- `tt backup gc --orphans` deletes dangling archives without a retention
+  rule: archives no manifest refers to go once they are older than
+  `--orphan-age`, and backup chains are left alone. `--keep-full` and
+  `--keep-days` collect dangling archives as before.
+
 ### Changed
 
+- With `--orphans`, `--keep-full` or `--keep-days`, `tt backup gc --orphan-age 0`
+  now allows deletion of dangling archives of any age, including uploads in
+  progress. With `--keep-full` or `--keep-days`, zero also removes the age
+  limit for chains that lost their full backup. Previously, zero meant 24 hours,
+  which remains the default when `--orphan-age` is omitted.
+
 ### Fixed
+
+- `tt backup gc` with `--orphan-age` and no rule to apply it to fails and
+  says which flags to pass. It used to delete nothing, which looked like
+  nothing being old enough.
 
 - `tt search tt` and `tt install tt` take only the release tags of the
   repository. The tags of the Go modules of tt 3, like `sdk/v3.0.0` and
