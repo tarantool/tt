@@ -24,13 +24,26 @@ import (
 //nolint:goconst // equal to the tests' `day` unit by coincidence, not by meaning
 const DefaultOrphanAge = 24 * time.Hour
 
-// Options are the retention rules of one gc run.
+// ErrNegativeOrphanAge rejects an orphan age below zero: no archive is younger
+// than that, and reading it as "any age" would hide a typo behind deletions.
+var ErrNegativeOrphanAge = errors.New("orphan age must not be negative")
+
+// Options are the rules of one gc run. A rule says what may be deleted:
+// KeepFull and KeepDays select backup chains, Orphans selects dangling
+// archives. OrphanAge is no rule: it only says how old a dangling archive or a
+// chain that lost its full backup must be before a rule may delete it.
 type Options struct {
 	// KeepFull keeps the last N healthy backup chains; 0 means the rule is unset.
 	KeepFull int
 	// KeepDays keeps backups created within the last N days; 0 means unset.
 	KeepDays int
-	// OrphanAge is the minimum age of a dangling archive eligible for deletion.
+	// Orphans deletes dangling archives even when no retention rule is given.
+	// A retention rule collects them as well, so this only matters without one.
+	Orphans bool
+	// OrphanAge is the minimum age of a dangling archive, or of every manifest
+	// of a chain that lost its full backup, eligible for deletion. Zero means
+	// any age, the time of writing included: a caller with no opinion passes
+	// DefaultOrphanAge, as tt backup gc does when --orphan-age is not given.
 	OrphanAge time.Duration
 	// Now is the reference time for age rules; zero means time.Now().
 	Now time.Time
@@ -102,6 +115,10 @@ func BuildPlan(
 	store storage.Storage,
 	opts Options,
 ) (*Plan, error) {
+	if opts.OrphanAge < 0 {
+		return nil, fmt.Errorf("%w: %s", ErrNegativeOrphanAge, opts.OrphanAge)
+	}
+
 	// gc must not act on a partial picture of the chain: an unreadable manifest
 	// could be the parent that makes a whole group non-deletable.
 	backupChain, err := chain.Load(ctx, store)
@@ -152,8 +169,8 @@ func BuildPlan(
 	// the strength of a stale listing cannot be taken back - which is why
 	// deleteOrphan re-reads the manifest instead.
 	//
-	// The plan is empty here whenever the run has no retention rule, which is
-	// exactly when scanArchives lists nothing.
+	// A run without a retention rule plans no backup, so whether scanArchives
+	// listed anything or not, there is nothing here to check.
 	backups, absentNotes := keepKeysTheStorageHolds(plan.Backups, scan.stored)
 	plan.Backups = backups
 	plan.Notes = append(plan.Notes, absentNotes...)
@@ -287,23 +304,38 @@ func deleteOrphan(
 	return false, nil
 }
 
-// withDefaults fills in the reference time and the orphan age.
+// withDefaults fills in the reference time.
 func (o Options) withDefaults() Options {
 	if o.Now.IsZero() {
 		o.Now = time.Now()
 	}
 
-	if o.OrphanAge <= 0 {
-		o.OrphanAge = DefaultOrphanAge
-	}
-
 	return o
 }
 
-// hasRetentionRule reports whether the caller asked for anything to be deleted.
-// Without a rule every backup would match "not kept", so gc deletes nothing.
+// pastOrphanAge reports whether something last written at modified is old
+// enough to be collected. With an age, a time that is unknown cannot be shown
+// to be old enough; with none, age is not asked about at all.
+func (o Options) pastOrphanAge(modified time.Time) bool {
+	if o.OrphanAge == 0 {
+		return true
+	}
+
+	return !modified.IsZero() && modified.Before(o.Now.Add(-o.OrphanAge))
+}
+
+// hasRetentionRule reports whether the caller asked for backup chains to be
+// deleted. Without a rule every backup would match "not kept", so gc deletes
+// no backup at all.
 func (o Options) hasRetentionRule() bool {
 	return o.KeepFull > 0 || o.KeepDays > 0
+}
+
+// collectsOrphans reports whether the caller asked for dangling archives to be
+// deleted: explicitly, or with a retention rule, which has always collected
+// them too.
+func (o Options) collectsOrphans() bool {
+	return o.Orphans || o.hasRetentionRule()
 }
 
 // keepsByAge reports whether a manifest is young enough to be kept. A manifest

@@ -3,7 +3,6 @@ package gc
 import (
 	"context"
 	"fmt"
-	"time"
 
 	"github.com/tarantool/tt/cli/backup"
 	"github.com/tarantool/tt/cli/backup/chain"
@@ -37,9 +36,10 @@ func scanArchives(
 		notes:   make([]string, 0),
 	}
 
-	if !opts.hasRetentionRule() {
-		// The run is a no-op as a whole; planNotes already said why. Such a run
-		// deletes nothing, so it owes the storage no LIST either.
+	if !opts.collectsOrphans() {
+		// A run without a retention rule plans no backup either, so it needs
+		// neither half of the listing; planNotes already said why it is a
+		// no-op. Such a run deletes nothing, so it owes the storage no LIST.
 		return scan, nil
 	}
 
@@ -51,7 +51,6 @@ func scanArchives(
 	referenced := referencedArchives(backupChain)
 	untrusted := untrustedBackups(backupChain)
 	newest := newestBackupID(backupChain)
-	cutoff := opts.Now.Add(-opts.OrphanAge)
 	inFlight, unknown := 0, 0
 
 	for _, object := range objects {
@@ -61,7 +60,7 @@ func scanArchives(
 			continue
 		}
 
-		switch classifyArchive(object, newest, cutoff, untrusted) {
+		switch classifyArchive(object, newest, opts, untrusted) {
 		case archiveInFlight:
 			inFlight++
 		case archiveUnknown:
@@ -98,7 +97,7 @@ const (
 func classifyArchive(
 	object storage.ObjectInfo,
 	newest backup.BackupID,
-	cutoff time.Time,
+	opts Options,
 	untrusted map[string]struct{},
 ) archiveVerdict {
 	backupID, _, ok := storage.ArchiveBackupID(object.Key)
@@ -122,8 +121,7 @@ func classifyArchive(
 		return archiveInFlight
 	}
 
-	// An unknown modification time cannot be shown to be old enough.
-	young := object.LastModified.IsZero() || !object.LastModified.Before(cutoff)
+	young := !opts.pastOrphanAge(object.LastModified)
 
 	// Backup ids sort chronologically, so an archive whose id is above every
 	// manifest belongs to an upload whose manifest is not written yet - but only

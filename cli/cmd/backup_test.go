@@ -20,6 +20,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/tarantool/tt/cli/backup"
+	"github.com/tarantool/tt/cli/backup/gc"
 	"github.com/tarantool/tt/cli/connector"
 	"github.com/tarantool/tt/cli/util"
 )
@@ -487,6 +488,95 @@ func TestRunBackupGcZeroTimeoutMeansNoLimit(t *testing.T) {
 	setFlag(t, &backupGcTimeout, time.Duration(0))
 
 	require.NoError(t, runBackupGc(cmd, nil))
+}
+
+// writeDanglingArchive stores an archive no manifest refers to, last written
+// age ago, and returns its path.
+func writeDanglingArchive(t *testing.T, root string, age time.Duration) string {
+	t.Helper()
+
+	dir := filepath.Join(root, "data")
+	require.NoError(t, os.MkdirAll(dir, 0o755))
+
+	path := filepath.Join(dir, "20260101T000000Z-"+testShardB+".tar.zst")
+	require.NoError(t, os.WriteFile(path, []byte("archive"), 0o644))
+
+	modified := time.Now().Add(-age)
+	require.NoError(t, os.Chtimes(path, modified, modified))
+
+	return path
+}
+
+func TestRunBackupGcFlags(t *testing.T) {
+	tests := map[string]struct {
+		args        []string
+		wantErr     string
+		wantDeleted bool
+	}{
+		"orphan age alone": {
+			args:    []string{"--orphan-age", "5s"},
+			wantErr: "--orphan-age only sets an age and deletes nothing by itself",
+		},
+		"zero orphan age alone": {
+			args:    []string{"--orphan-age", "0"},
+			wantErr: "--orphan-age only sets an age and deletes nothing by itself",
+		},
+		"zero orphan age": {
+			args:        []string{"--orphans", "--orphan-age", "0"},
+			wantDeleted: true,
+		},
+		"negative orphan age": {
+			args:    []string{"--keep-full", "1", "--orphan-age", "-1s"},
+			wantErr: "--orphan-age must not be negative, got -1s",
+		},
+		"no rule": {
+			args: []string{},
+		},
+		"orphans": {
+			args:        []string{"--orphans", "--orphan-age", "5s"},
+			wantDeleted: true,
+		},
+		"orphans with the default age": {
+			args: []string{"--orphans"},
+		},
+		"retention rule with an orphan age": {
+			args:        []string{"--keep-full", "1", "--orphan-age", "5s"},
+			wantDeleted: true,
+		},
+	}
+
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			writeManifest(t, root)
+			// Older than 5s, younger than the default 24h.
+			dangling := writeDanglingArchive(t, root, time.Minute)
+
+			cmd := newBackupGcCmd()
+			setFlag(t, &backupStorageConfig, "file://"+root)
+			setFlag(t, &backupGcFormat, formatJSON)
+			setFlag(t, &backupGcKeepFull, 0)
+			setFlag(t, &backupGcOrphans, false)
+			setFlag(t, &backupGcOrphanAge, gc.DefaultOrphanAge)
+			require.NoError(t, cmd.ParseFlags(tc.args))
+
+			err := runBackupGc(cmd, nil)
+			if tc.wantErr != "" {
+				require.ErrorContains(t, err, tc.wantErr)
+				require.FileExists(t, dangling)
+
+				return
+			}
+
+			require.NoError(t, err)
+
+			if tc.wantDeleted {
+				require.NoFileExists(t, dangling)
+			} else {
+				require.FileExists(t, dangling)
+			}
+		})
+	}
 }
 
 func TestBuildUploadManifestWarnsOnFragmentWithoutArchive(t *testing.T) {
