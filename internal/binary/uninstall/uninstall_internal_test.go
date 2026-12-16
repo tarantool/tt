@@ -408,6 +408,16 @@ func TestUninstallTtVersionFormats(t *testing.T) {
 	}
 }
 
+func TestUninstallTtLongCommitHash(t *testing.T) {
+	root := projectRoot(t)
+	// install stores a commit under its first 7 characters.
+	installed := installVersion(t, root, binary.ProgramTt, "94ba971")
+
+	ctx := uninstallContext(binary.ScopeProject, binary.ProgramTt, "94ba971fb460")
+	require.NoError(t, UninstallProgram(ctx))
+	assertMissing(t, installed)
+}
+
 func TestSearchLatestVersion(t *testing.T) {
 	type candidate struct {
 		program binary.Program
