@@ -34,6 +34,12 @@ runs:
 
         echo "Installing: ${missing[*]}"
         sudo sh "$MIRRORS"
-        # The third-party sources of the image may move to another suite.
-        sudo apt-get update --allow-releaseinfo-change
-        sudo apt-get install -y "${missing[@]}"
+        # The runner's third-party repositories can fail even though all
+        # build dependencies come from Ubuntu. Ubuntu 22.04 uses sources.list.
+        sources=/etc/apt/sources.list.d/ubuntu.sources
+        if [[ ! -s $sources ]]; then
+          sources=/etc/apt/sources.list
+        fi
+        apt_options=(-o "Dir::Etc::sourcelist=$sources" -o Dir::Etc::sourceparts=-)
+        sudo apt-get "${apt_options[@]}" update
+        sudo apt-get "${apt_options[@]}" install -y "${missing[@]}"
