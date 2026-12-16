@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+### Fixed
+
+- `tt binary uninstall` accepts the same full or abbreviated commit hash
+  as `tt binary install` for tt and Tarantool Community Edition. If no
+  installation matches, the error names the requested version.
+
 ## [3.0.0] - 2026-12-14
 
 The first stable release of tt 3. The watchdog of an instance publishes its
