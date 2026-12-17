@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Fixed
 
+- In `tt connect`, Up and Ctrl-R recall each command once, in order of
+  last use. The history file and `\history` omit only consecutive repeats.
 - `tt binary uninstall` accepts the same full or abbreviated commit hash
   as `tt binary install` for tt and Tarantool Community Edition. If no
   installation matches, the error names the requested version.

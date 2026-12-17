@@ -231,6 +231,36 @@ func printPush(out io.Writer, pushedData any) {
 	_, _ = fmt.Fprintf(out, "%s\n", encodedData)
 }
 
+func (console *Console) recordCommand(command string) {
+	history := console.history
+	refresh := console.prompt != nil && history != nil &&
+		(len(history.commands) == history.maxCommands || slices.Contains(history.commands, command))
+
+	if history != nil && history.appendCommand(command) {
+		err := history.writeToFile()
+		if err != nil {
+			log.Debug(err.Error())
+		}
+	}
+
+	if console.prompt == nil {
+		return
+	}
+
+	var err error
+
+	if refresh {
+		// Even an immediate repeat must reset the history cursor after Enter.
+		err = prompt.OptionHistory(history.recallCommands())(console.prompt)
+	} else {
+		err = console.prompt.PushToHistory(command)
+	}
+
+	if err != nil {
+		log.Debug(err.Error())
+	}
+}
+
 // getExecutor returns command executor.
 func getExecutor(console *Console, connectCtx ConnectCtx) (func(string), error) {
 	commandsExecutor := newCmdExecutor()
@@ -267,26 +297,7 @@ func getExecutor(console *Console, connectCtx ConnectCtx) (func(string), error) 
 			return
 		}
 
-		trimmedInput := strings.TrimSpace(console.input)
-		// A command repeating the last one is not added to the history.
-		isNew := true
-		if console.history != nil {
-			isNew = console.history.appendCommand(trimmedInput)
-
-			if isNew {
-				err := console.history.writeToFile()
-				if err != nil {
-					log.Debug(err.Error())
-				}
-			}
-		}
-
-		if isNew && console.prompt != nil {
-			err := console.prompt.PushToHistory(trimmedInput)
-			if err != nil {
-				log.Debug(err.Error())
-			}
-		}
+		console.recordCommand(strings.TrimSpace(console.input))
 
 		var results []string
 
@@ -508,7 +519,7 @@ func getPromptOptions(console *Console) []prompt.Option {
 	}
 
 	if console.history != nil {
-		options = append(options, prompt.OptionHistory(console.history.commands))
+		options = append(options, prompt.OptionHistory(console.history.recallCommands()))
 	}
 
 	return options
