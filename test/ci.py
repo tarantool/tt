@@ -18,6 +18,7 @@ INTEGRATION_DIR = TEST_DIR / "integration"
 ROCKS_MIRROR_LIST = TEST_DIR / "rocks-mirror.txt"
 ROCKS_CATALOG = TEST_DIR / "rocks-catalog.yaml"
 _outcomes = {}
+_outages = {}
 _rerun = set()
 _rerun_reports = []
 _collection_errors = set()
@@ -31,6 +32,10 @@ def pytest_runtest_logreport(report):
         phases.clear()
     else:
         phases[report.when] = report.outcome
+        if report.when == "call" and report.skipped:
+            reason = dict(report.user_properties).get("outage")
+            if reason:
+                _outages[report.nodeid] = reason
 
 
 def pytest_terminal_summary(terminalreporter):
@@ -77,7 +82,12 @@ def pytest_sessionfinish(session):
             flaky.append(nodeid)
     Path(os.environ["TT_CI_RESULTS"]).write_text(
         json.dumps(
-            {"failed": sorted(failed), "errors": sorted(errors), "flaky": sorted(flaky)},
+            {
+                "failed": sorted(failed),
+                "errors": sorted(errors),
+                "flaky": sorted(flaky),
+                "outages": _outages,
+            },
             indent=2,
         )
         + "\n",
@@ -219,7 +229,7 @@ def run(args, groups):
     results = (
         json.loads(results_path.read_text())
         if results_path.exists()
-        else {"failed": [], "errors": [], "flaky": []}
+        else {"failed": [], "errors": [], "flaky": [], "outages": {}}
     )
     results["exit_code"] = exit_code
     results_path.write_text(json.dumps(results, indent=2) + "\n")
@@ -233,6 +243,10 @@ def run(args, groups):
             for label in ("failed", "errors", "flaky"):
                 for nodeid in results[label]:
                     summary.write(f"- {label}: {markdown(nodeid)}\n")
+            if outages := results.get("outages"):
+                summary.write(f"\n### External services unavailable: {len(outages)} skipped\n\n")
+                for nodeid, reason in sorted(outages.items()):
+                    summary.write(f"- {markdown(reason)}: {markdown(nodeid)}\n")
     return exit_code
 
 

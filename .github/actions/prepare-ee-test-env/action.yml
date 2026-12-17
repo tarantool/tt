@@ -64,12 +64,10 @@ runs:
       run: mage build
       shell: bash
 
-    # Resolve the newest stable SDK of the series first, so that every job
-    # tests the same SDK and only a new SDK is downloaded again.
-    - name: Resolve the EE SDK
-      id: sdk
+    - name: Install the EE SDK
       env:
         REQUESTED: ${{ inputs.tarantool-version }}
+        TT_USER_ROOT: ${{ runner.temp }}/tt-ee-sdk
         EE_USERNAME: ${{ inputs.ee-username }}
         EE_PASSWORD: ${{ inputs.ee-password }}
       run: |
@@ -80,8 +78,10 @@ runs:
         printf '%s\n%s\n' "$EE_USERNAME" "$EE_PASSWORD" > "$credentials"
         # --version takes a release directory such as 3.5, not a major
         # version, so list every SDK and pick the series here.
-        ./tt binary search tarantool-sdk --credentials-file "$credentials" \
-          > "$RUNNER_TEMP/sdk-search.txt"
+        # Only parse stdout from the successful attempt, not the retry log.
+        ci/retry-network.sh bash -c '
+          ./tt binary search tarantool-sdk --credentials-file "$1" > "$RUNNER_TEMP/sdk-search.txt"
+        ' bash "$credentials"
         sdk=$(awk -v prefix="gc64-$series." \
           'index($1, prefix) == 1 && $1 ~ /^gc64-[0-9]+\.[0-9]+\.[0-9]+-[0-9]+-r[0-9]+$/ {print $1}' \
           "$RUNNER_TEMP/sdk-search.txt" | sort -V | tail -n 1)
@@ -91,29 +91,8 @@ runs:
           exit 1
         fi
         echo "EE SDK $series: $sdk" | tee -a "$GITHUB_STEP_SUMMARY"
-        echo "version=$sdk" >> "$GITHUB_OUTPUT"
-      shell: bash
-
-    - name: Restore the EE SDK
-      id: cache
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: ${{ runner.temp }}/tt-ee-sdk
-        key: tarantool-sdk-${{ steps.sdk.outputs.version }}-${{ runner.os }}-${{ runner.arch }}
-
-    - name: Install the EE SDK
-      if: steps.cache.outputs.cache-hit != 'true'
-      env:
-        SDK: ${{ steps.sdk.outputs.version }}
-        EE_USERNAME: ${{ inputs.ee-username }}
-        EE_PASSWORD: ${{ inputs.ee-password }}
-        TT_USER_ROOT: ${{ runner.temp }}/tt-ee-sdk
-      run: |
-        umask 077
-        credentials=$(mktemp)
-        trap 'rm -f "$credentials"' EXIT
-        printf '%s\n%s\n' "$EE_USERNAME" "$EE_PASSWORD" > "$credentials"
-        ./tt binary install tarantool-sdk "$SDK" --scope user --credentials-file "$credentials"
+        ci/retry-network.sh ./tt binary install tarantool-sdk "$sdk" --scope user \
+          --credentials-file "$credentials"
       shell: bash
 
     - name: Use the EE SDK

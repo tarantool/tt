@@ -11,6 +11,7 @@ import psutil
 import pytest
 import tt_helper
 import yaml
+from external_service import OutageCheck
 from pytest import TempPathFactory
 from vshard_cluster import VshardCluster
 
@@ -22,6 +23,25 @@ pytest_plugins = ["tls_helper"]
 # ######## #
 # Fixtures #
 # ######## #
+_outage = pytest.StashKey[OutageCheck]()
+
+
+@pytest.fixture
+def check_outage(request):
+    # The item survives a rerun, unlike the fixtures of the failed attempt.
+    check = request.node.stash.setdefault(_outage, OutageCheck())
+
+    def confirm(service, output):
+        if not os.getenv("TT_CI_RESULTS"):
+            return
+        reason = check.confirm(service, output, getattr(request.node, "execution_count", 1))
+        if reason:
+            request.node.user_properties.append(("outage", reason))
+            pytest.skip(f"External service unavailable: {reason}")
+
+    return confirm
+
+
 @pytest.fixture(scope="session", autouse=True)
 def sigterm_handler():
     # pytest finalizers don't run on SIGTERM.
