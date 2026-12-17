@@ -2,11 +2,76 @@ package connect
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestConsoleHistoryPath(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		home string
+		xdg  string
+		dirs []string
+		file string
+		want string
+	}{
+		{"legacy first", "home", "xdg", []string{"xdg/tarantool"},
+			"home/.tarantool_history", "home"},
+		{"existing XDG", "home", "xdg", []string{"xdg/tarantool", "home/.local/state/tarantool"},
+			"", "xdg/tarantool"},
+		{"existing default", "home", "xdg", []string{"home/.local/state/tarantool"},
+			"", "home/.local/state/tarantool"},
+		{"fresh XDG", "home", "xdg", nil, "", "xdg/tarantool"},
+		{"empty XDG", "home", "", nil, "", "home/.local/state/tarantool"},
+		{"blocked XDG", "home", "xdg", nil, "xdg", "home/.local/state/tarantool"},
+		{"XDG alone", "", "xdg", nil, "", "xdg/tarantool"},
+		{"no state directory", "", "", nil, "", ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			root := t.TempDir()
+			path := func(name string) string {
+				if name == "" {
+					return ""
+				}
+
+				return filepath.Join(root, name)
+			}
+			t.Setenv("HOME", path(test.home))
+			t.Setenv("XDG_STATE_HOME", path(test.xdg))
+
+			for _, dir := range test.dirs {
+				require.NoError(t, os.MkdirAll(path(dir), 0o700))
+			}
+
+			if test.file != "" {
+				file := path(test.file)
+				require.NoError(t, os.MkdirAll(filepath.Dir(file), 0o700))
+				require.NoError(t, os.WriteFile(file, []byte("return 1\n"), 0o600))
+			}
+
+			console, err := newConsole(echoConn{}, ConnectCtx{}, "", "test")
+			require.NoError(t, err)
+			t.Cleanup(console.Close)
+			require.NotNil(t, console.history)
+
+			if test.want == "" {
+				require.Empty(t, console.history.filepath)
+				console.recordCommand("return 1")
+				require.Equal(t, []string{"return 1"}, console.history.commands)
+
+				return
+			}
+
+			want := filepath.Join(path(test.want), HistoryFileName)
+			require.Equal(t, want, console.history.filepath)
+			require.DirExists(t, path(test.want))
+		})
+	}
+}
 
 func TestParseHistoryCells(t *testing.T) {
 	t.Run("actual", func(t *testing.T) {
@@ -61,8 +126,7 @@ func TestParseHistoryCells(t *testing.T) {
 }
 
 func TestHistoryAppendSkipsConsecutiveDuplicates(t *testing.T) {
-	history, err := newCommandHistory("", 20)
-	require.NoError(t, err)
+	history := newCommandHistory("", 20)
 
 	history.appendCommand("box.info()")
 	history.appendCommand("box.slab.info()")
@@ -75,8 +139,7 @@ func TestHistoryAppendSkipsConsecutiveDuplicates(t *testing.T) {
 }
 
 func TestHistoryRecallCommands(t *testing.T) {
-	history, err := newCommandHistory("", 20)
-	require.NoError(t, err)
+	history := newCommandHistory("", 20)
 
 	// An existing file can contain both adjacent and non-adjacent repeats.
 	history.commands = []string{"a", "b", "b", "a", "c", "a"}
@@ -87,8 +150,7 @@ func TestHistoryRecallCommands(t *testing.T) {
 func TestHistoryAppend(t *testing.T) {
 	limit := 20
 
-	history, err := newCommandHistory("", limit)
-	require.NoError(t, err)
+	history := newCommandHistory("", limit)
 
 	for i := range limit {
 		history.appendCommand(fmt.Sprintf("command%d", i))

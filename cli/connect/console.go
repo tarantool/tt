@@ -116,7 +116,7 @@ func newConsole(conn connector.Connector, connectCtx ConnectCtx, title, defaultT
 			TableDialect:   formatter.DefaultTableDialect,
 		},
 		quit:              false,
-		history:           nil,
+		history:           newCommandHistory(historyFilePath(), MaxHistoryLines),
 		prefix:            "",
 		livePrefixEnabled: false,
 		livePrefix:        "",
@@ -129,19 +129,14 @@ func newConsole(conn connector.Connector, connectCtx ConnectCtx, title, defaultT
 		prompt:            nil,
 	}
 
-	var err error
-
-	// Initialize console history.
-	console.history, err = newCommandHistory(HistoryFileName, MaxHistoryLines)
-	if err == nil {
-		// Load Tarantool console history from file.
-		err = console.history.load()
+	if console.history.filepath != "" {
+		err := console.history.load()
 		if err != nil {
 			log.Debugf("Failed to load Tarantool console history: %s", err)
 		}
-	} else {
-		log.Debugf("Failed to initialize console history: %s", err)
 	}
+
+	var err error
 
 	// Change a language.
 	if connectCtx.Language != DefaultLanguage {
@@ -233,10 +228,10 @@ func printPush(out io.Writer, pushedData any) {
 
 func (console *Console) recordCommand(command string) {
 	history := console.history
-	refresh := console.prompt != nil && history != nil &&
+	refresh := console.prompt != nil &&
 		(len(history.commands) == history.maxCommands || slices.Contains(history.commands, command))
 
-	if history != nil && history.appendCommand(command) {
+	if history.appendCommand(command) && history.filepath != "" {
 		err := history.writeToFile()
 		if err != nil {
 			log.Debug(err.Error())
@@ -475,7 +470,7 @@ func setPrefix(console *Console) {
 }
 
 func getPromptOptions(console *Console) []prompt.Option {
-	options := []prompt.Option{
+	return []prompt.Option{
 		prompt.OptionTitle(console.title),
 		prompt.OptionPrefix(console.prefix),
 		prompt.OptionLivePrefix(console.livePrefixFunc),
@@ -509,6 +504,7 @@ func getPromptOptions(console *Console) []prompt.Option {
 			},
 		),
 
+		prompt.OptionHistory(console.history.recallCommands()),
 		prompt.OptionDisableAutoHistory(),
 		prompt.OptionReverseSearch(),
 
@@ -517,10 +513,4 @@ func getPromptOptions(console *Console) []prompt.Option {
 		prompt.OptionExecutePastedLines(),
 		prompt.OptionBracketedPaste(),
 	}
-
-	if console.history != nil {
-		options = append(options, prompt.OptionHistory(console.history.recallCommands()))
-	}
-
-	return options
 }
