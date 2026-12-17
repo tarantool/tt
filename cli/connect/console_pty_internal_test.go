@@ -120,7 +120,7 @@ func startPtyConsole(t *testing.T) (*os.File, *ptyOutput) {
 	cmd := exec.CommandContext(context.Background(), os.Args[0],
 		"-test.run=^TestConsolePtyHelper$", "-test.count=1")
 
-	cmd.Env = append(os.Environ(), ptyHelperEnv+"=1", "HOME="+t.TempDir())
+	cmd.Env = append(os.Environ(), ptyHelperEnv+"=1", "HOME="+t.TempDir(), "XDG_STATE_HOME=")
 
 	tty, err := pty.StartWithSize(cmd, &pty.Winsize{Rows: 40, Cols: 120})
 	require.NoError(t, err)

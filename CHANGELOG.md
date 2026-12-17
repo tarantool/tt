@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Fixed
 
+- `tt connect` shares the Tarantool console’s history file. It uses
+  `~/.tarantool_history` if present, then looks for a `tarantool` directory
+  under `$XDG_STATE_HOME` or `~/.local/state` before creating one.
 - In `tt connect`, Up and Ctrl-R recall each command once, in order of
   last use. The history file and `\history` omit only consecutive repeats.
 - `tt binary uninstall` accepts the same full or abbreviated commit hash

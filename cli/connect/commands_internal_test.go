@@ -16,8 +16,7 @@ import (
 func historyConsole(t *testing.T, count int) *Console {
 	t.Helper()
 
-	history, err := newCommandHistory("test", 100)
-	require.NoError(t, err)
+	history := newCommandHistory("", 100)
 
 	for i := 1; i <= count; i++ {
 		history.appendCommand("test" + strconv.Itoa(i))

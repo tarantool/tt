@@ -11,10 +11,14 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tarantool/tt/sdk/log"
 	"github.com/tarantool/tt/v3/cli/util"
 )
 
-const historyFileMode = 0o640
+const (
+	historyFileMode = 0o640
+	historyDirMode  = 0o700
+)
 
 // commandHistory stores console command history.
 type commandHistory struct {
@@ -150,19 +154,53 @@ func (history *commandHistory) writeToFile() error {
 	return nil
 }
 
-// newCommandHistory returns new commandHistory instance.
-func newCommandHistory(historyFileName string, maxCommands int) (*commandHistory, error) {
-	homeDir, err := util.GetHomeDir()
-	if err != nil {
-		return nil, fmt.Errorf("failed to get home directory: %w", err)
+// historyFilePath follows the Tarantool console's search order. An existing
+// state directory takes precedence over creating one in a new location.
+func historyFilePath() string {
+	home := os.Getenv("HOME")
+	if home != "" {
+		legacy := filepath.Join(home, HistoryFileName)
+		//nolint:gosec // The console reads the history in the user’s HOME by design.
+		_, err := os.Stat(legacy)
+		if err == nil {
+			return legacy
+		}
 	}
 
-	history := commandHistory{
-		filepath:    filepath.Join(homeDir, historyFileName),
+	var dirs []string
+
+	if state := os.Getenv("XDG_STATE_HOME"); state != "" {
+		dirs = append(dirs, filepath.Join(state, "tarantool"))
+	}
+
+	if home != "" {
+		dirs = append(dirs, filepath.Join(home, ".local", "state", "tarantool"))
+	}
+
+	for _, dir := range dirs {
+		if util.IsDir(dir) {
+			return filepath.Join(dir, HistoryFileName)
+		}
+	}
+
+	for _, dir := range dirs {
+		//nolint:gosec // HOME and XDG_STATE_HOME select the user’s state directory.
+		err := os.MkdirAll(dir, historyDirMode)
+		if err == nil {
+			return filepath.Join(dir, HistoryFileName)
+		}
+
+		log.Debugf("Failed to create history directory: %s", err)
+	}
+
+	return ""
+}
+
+func newCommandHistory(file string, maxCommands int) *commandHistory {
+	return &commandHistory{
+		filepath:    file,
 		commands:    nil,
 		timestamps:  nil,
 		maxCommands: maxCommands,
 	}
-
-	return &history, nil
 }
