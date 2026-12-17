@@ -579,6 +579,95 @@ func longSocketApp(appScope app.Scope, nameLen int) (*app.App, instances.Instanc
 		instances.Instance{Name: name, Restart: instances.RestartNo}
 }
 
+func TestIprotoSocketURI(t *testing.T) {
+	for _, dir := range []string{
+		"/tmp/тест", "/tmp/my app", "/tmp/a#b", "/tmp/a?b", "/tmp/100%", "/tmp/a:b",
+	} {
+		t.Run(dir, func(t *testing.T) {
+			inst := InstanceCtx{
+				AppDir:        dir,
+				BinaryPort:    filepath.Join(dir, "run/tarantool.sock"),
+				ConsoleSocket: filepath.Join(dir, "run/tarantool.control"),
+			}
+			require.NoError(t, verifySocketLength(inst.BinaryPort))
+
+			console, listen, err := socketArgs(&inst)
+			require.NoError(t, err)
+			assert.Equal(t, "run/tarantool.control", console)
+			assert.JSONEq(t, `[{"uri":"unix/:./run/tarantool.sock"}]`, listen)
+		})
+	}
+
+	t.Run("configured working directory", func(t *testing.T) {
+		inst := InstanceCtx{
+			AppDir:        "/tmp/тест",
+			BinaryPort:    "/tmp/тест/run/tarantool.sock",
+			ConsoleSocket: "/tmp/тест/run/tarantool.control",
+			Env:           map[string]string{"TT_PROCESS_WORK_DIR": "work"},
+		}
+		console, listen, err := socketArgs(&inst)
+		require.NoError(t, err)
+		assert.Equal(t, "../run/tarantool.control", console)
+		assert.JSONEq(t, `[{"uri":"unix/:./../run/tarantool.sock"}]`, listen)
+	})
+
+	t.Run("run directory is a symlink", func(t *testing.T) {
+		root := t.TempDir()
+		dir := filepath.Join(root, "my app")
+		target := filepath.Join(root, "данные")
+
+		require.NoError(t, os.Mkdir(dir, 0o755))
+		require.NoError(t, os.Mkdir(target, 0o755))
+		require.NoError(t, os.Symlink(target, filepath.Join(dir, "run")))
+
+		inst := InstanceCtx{
+			AppDir:        dir,
+			BinaryPort:    filepath.Join(dir, "run/tarantool.sock"),
+			ConsoleSocket: filepath.Join(dir, "run/tarantool.control"),
+		}
+		console, listen, err := socketArgs(&inst)
+		require.NoError(t, err)
+		assert.Equal(t, "run/tarantool.control", console)
+		assert.JSONEq(t, `[{"uri":"unix/:./run/tarantool.sock"}]`, listen)
+	})
+
+	t.Run("usable absolute path", func(t *testing.T) {
+		inst := InstanceCtx{AppDir: "/tmp/app", BinaryPort: "/tmp/app/@a%20b|1.sock"}
+		uri, err := listenURI(&inst)
+		require.NoError(t, err)
+		assert.Equal(t, inst.BinaryPort, uri)
+	})
+
+	t.Run("script with explicit listen", func(t *testing.T) {
+		inst := InstanceCtx{
+			Kind:       instances.KindScript,
+			AppDir:     "/tmp/app",
+			BinaryPort: "/tmp/app/bad path/tarantool.sock",
+			Env:        map[string]string{"TT_LISTEN": "3301"},
+		}
+		uri, err := listenURI(&inst)
+		require.NoError(t, err)
+		assert.Empty(t, uri)
+	})
+
+	t.Run("invalid relative path", func(t *testing.T) {
+		inst := InstanceCtx{
+			AppDir:     "/tmp/app",
+			AppName:    fixtureApp,
+			InstName:   fixtureInst,
+			BinaryPort: "/tmp/app/данные/tarantool.sock",
+		}
+		_, _, err := socketArgs(&inst)
+		require.ErrorContains(t, err, fixtureApp)
+		require.ErrorContains(t, err, fixtureInst)
+		require.ErrorContains(t, err, inst.BinaryPort)
+		require.ErrorContains(t, err, "unix/:./данные/tarantool.sock")
+		require.ErrorContains(t, err, "TT_IPROTO_LISTEN_DEFAULT")
+		require.ErrorContains(t, err, "'д'")
+		require.ErrorContains(t, err, "rename")
+	})
+}
+
 // TestLongSocketPath pins that a socket path too long for a unix socket is
 // given to tarantool relative to its working directory where tarantool takes
 // it so: both sockets inside the working directory, the binary port out of it
@@ -609,7 +698,7 @@ func TestLongSocketPath(t *testing.T) {
 			inst, err := NewInstanceCtx(application, record)
 			require.NoError(t, err, "the context of an instance that cannot start builds")
 
-			binaryPort, err := appSocketPath(inst.BinaryPort, inst.AppDir, true)
+			binaryPort, err := appSocketPath(&inst, inst.BinaryPort, true)
 			require.NoError(t, err)
 			assert.Equal(t, "../../../var/run/nnn/nnn/tarantool.sock", binaryPort)
 
