@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -96,6 +97,24 @@ func (history *commandHistory) load() error {
 	history.commands, history.timestamps = parseHistoryCells(rawLines)
 
 	return nil
+}
+
+// recallCommands keeps only the last use of each command for Up and Ctrl-R.
+// The file and \history keep the order of execution.
+func (history *commandHistory) recallCommands() []string {
+	seen := make(map[string]bool, len(history.commands))
+	commands := make([]string, 0, len(history.commands))
+
+	for _, command := range slices.Backward(history.commands) {
+		if !seen[command] {
+			commands = append(commands, command)
+			seen[command] = true
+		}
+	}
+
+	slices.Reverse(commands)
+
+	return commands
 }
 
 // appendCommand appends new command to the history. It returns false and

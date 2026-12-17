@@ -74,6 +74,16 @@ func TestHistoryAppendSkipsConsecutiveDuplicates(t *testing.T) {
 	assert.Len(t, history.timestamps, 3)
 }
 
+func TestHistoryRecallCommands(t *testing.T) {
+	history, err := newCommandHistory("", 20)
+	require.NoError(t, err)
+
+	// An existing file can contain both adjacent and non-adjacent repeats.
+	history.commands = []string{"a", "b", "b", "a", "c", "a"}
+	require.Equal(t, []string{"b", "c", "a"}, history.recallCommands())
+	require.Equal(t, []string{"a", "b", "b", "a", "c", "a"}, history.commands)
+}
+
 func TestHistoryAppend(t *testing.T) {
 	limit := 20
 

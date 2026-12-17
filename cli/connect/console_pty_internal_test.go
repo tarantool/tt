@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -160,6 +161,43 @@ func startPtyConsole(t *testing.T) (*os.File, *ptyOutput) {
 	out.waitFor(t, "pty> ")
 
 	return tty, out
+}
+
+func TestConsoleHistoryRecall(t *testing.T) {
+	tty, out := startPtyConsole(t)
+
+	const arrowUp = "\x1b[A"
+
+	// Repeating the latest command must leave it one Up away.
+	_, err := tty.WriteString("return 1\rreturn 2\r" + arrowUp + "\r" + arrowUp + "\r")
+	require.NoError(t, err)
+
+	// After 3 and 2, the recall order is 2, 3, 1.
+	_, err = tty.WriteString("return 3\rreturn 2\r" + strings.Repeat(arrowUp, 3) + "\rreturn 4\r")
+	require.NoError(t, err)
+	out.waitFor(t, "executed: return 4")
+
+	executed := regexp.MustCompile("executed: return [0-9]+")
+	require.Equal(t, []string{
+		"executed: return 1", "executed: return 2", "executed: return 2", "executed: return 2",
+		"executed: return 3", "executed: return 2", "executed: return 1", "executed: return 4",
+	}, executed.FindAllString(out.String(), -1))
+}
+
+func TestConsoleHistorySearchAfterRepeat(t *testing.T) {
+	tty, out := startPtyConsole(t)
+	_, err := tty.WriteString("return 11\rreturn 22\r\x1b[A\r\x12")
+	require.NoError(t, err)
+	out.waitFor(t, "reverse-i-search")
+
+	_, err = tty.WriteString("22")
+	require.NoError(t, err)
+	out.waitFor(t, "22':")
+
+	_, err = tty.WriteString("\rreturn 33\r")
+	require.NoError(t, err)
+	out.waitFor(t, "executed: return 33")
+	require.Equal(t, 3, strings.Count(out.String(), "executed: return 22"))
 }
 
 // TestConsoleExecutesEveryPastedLine writes lines with their line breaks in
