@@ -33,6 +33,9 @@ func TestParseTarantoolVersion(t *testing.T) {
 		{"2.11.0-0-gc9673ebb7-r575-gc64", sdk.TarantoolVersion{
 			Major: 2, Minor: 11, Hash: "c9673ebb7", Revision: 575,
 		}},
+		{"2.11.2-0-g94f8b6aad-r609-gc64-debug", sdk.TarantoolVersion{
+			Major: 2, Minor: 11, Patch: 2, Hash: "94f8b6aad", Revision: 609,
+		}},
 		{"1.10.123-rc1-100-g2ba6c0", sdk.TarantoolVersion{
 			Major: 1, Minor: 10, Patch: 123, Release: sdk.ReleaseRC, ReleaseNum: 1,
 			Commits: 100, Hash: "2ba6c0",
