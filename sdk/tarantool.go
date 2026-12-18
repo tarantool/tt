@@ -112,7 +112,7 @@ var tarantoolVersionRe = regexp.MustCompile(`^(?:([^\d.+-].*)-)?` +
 	`v?(\d+)\.(\d+)\.(\d+)` +
 	`(?:-(entrypoint|rc|alpha|beta)(\d+)?)?` +
 	`(?:-(\d+))?` +
-	`(?:-g([a-f0-9]+))?(?:-r(\d+))?(?:-gc64|-nogc64)?$`)
+	`(?:-g([a-f0-9]+))?(?:-r(\d+))?(?:-(?:gc64|nogc64)(?:-debug)?|-debug)?$`)
 
 // Submatch indexes of tarantoolVersionRe.
 const (

@@ -73,7 +73,7 @@ func (tntCli *TarantoolCli) GetVersion() (version.Version, error) {
 		return tntCli.version, errFailedToGetTarantoolVersionCorruptedData
 	}
 
-	tntVersion, err := version.Parse(versionLine[len(versionLine)-1])
+	tntVersion, err := version.ParseTarantool(versionLine[len(versionLine)-1])
 	if err != nil {
 		return tntCli.version, fmt.Errorf("failed to get tarantool version: %w", err)
 	}

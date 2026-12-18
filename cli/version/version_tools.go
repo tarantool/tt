@@ -4,10 +4,12 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 
 	goVersion "github.com/hashicorp/go-version"
 
+	"github.com/tarantool/tt/sdk"
 	"github.com/tarantool/tt/v3/cli/util"
 )
 
@@ -113,7 +115,8 @@ func createVersionRegexp(isStrict bool) *regexp.Regexp {
 		`(?:-(?P<release>entrypoint|rc|alpha|beta)` +
 		`(?:(?P<releaseSep>\.)?(?P<releaseNum>\d+))?)?` +
 		`(?:-(?P<additional>\d+))?` +
-		`(?:-(?P<hash>g[a-f0-9]+))?(?:-r(?P<revision>\d+))?(-gc64|-nogc64)?$`
+		`(?:-(?P<hash>g[a-f0-9]+))?(?:-r(?P<revision>\d+))?` +
+		`(?:-(?:gc64|nogc64)(?:-debug)?|-debug)?$`
 	if !isStrict {
 		matchString = strings.Replace(matchString, "{1}", "?", optionalVersionParts)
 	}
@@ -185,6 +188,63 @@ func Parse(verStr string) (Version, error) {
 	version.Str = verStr
 
 	return version, nil
+}
+
+// ParseTarantool parses the version that tarantool --version reports. The SDK
+// parser reads it first and its result is converted to Version, so tt and the
+// SDK read a Tarantool build the same way. A string the SDK does not read, such
+// as a dotted pre-release, is parsed by Parse.
+func ParseTarantool(verStr string) (Version, error) {
+	parsed, err := sdk.ParseTarantoolVersion(verStr)
+	if err != nil {
+		return Parse(verStr)
+	}
+
+	version := Version{
+		Major:      parsed.Major,
+		Minor:      parsed.Minor,
+		Patch:      parsed.Patch,
+		Additional: parsed.Commits,
+		Revision:   parsed.Revision,
+		Release: Release{
+			Type: releaseTypeOfSDK(parsed.Release),
+			Num:  parsed.ReleaseNum,
+			str:  "",
+		},
+		Hash:      "",
+		Str:       verStr,
+		Tarball:   "",
+		BuildName: parsed.BuildName,
+	}
+
+	if parsed.Release != sdk.ReleaseGA {
+		version.Release.str = parsed.Release.String()
+		if parsed.ReleaseNum != 0 {
+			version.Release.str += strconv.FormatUint(parsed.ReleaseNum, 10)
+		}
+	}
+
+	if parsed.Hash != "" {
+		version.Hash = "g" + parsed.Hash
+	}
+
+	return version, nil
+}
+
+// releaseTypeOfSDK maps the SDK's release stage to the release type of Version.
+func releaseTypeOfSDK(release sdk.ReleaseType) ReleaseType {
+	switch release {
+	case sdk.ReleaseNightly:
+		return TypeNightly
+	case sdk.ReleaseAlpha:
+		return TypeAlpha
+	case sdk.ReleaseBeta:
+		return TypeBeta
+	case sdk.ReleaseRC:
+		return TypeRC
+	default:
+		return TypeRelease
+	}
 }
 
 // ParseTt parses a tt version string with format '<major>.<minor>.<patch>.<hash>'

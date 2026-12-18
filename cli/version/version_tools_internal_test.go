@@ -120,6 +120,19 @@ func parseVersionCases() map[string]returnValueParseVersion {
 		nil,
 	}
 
+	testCases["2.11.2-0-g94f8b6aad-r609-gc64-debug"] = returnValueParseVersion{
+		Version{
+			Major:    2,
+			Minor:    11,
+			Patch:    2,
+			Release:  Release{Type: TypeRelease},
+			Hash:     "g94f8b6aad",
+			Revision: 609,
+			Str:      "2.11.2-0-g94f8b6aad-r609-gc64-debug",
+		},
+		nil,
+	}
+
 	testCases["2.11.0-0-gc9673ebb7-r575-gc64"] = returnValueParseVersion{
 		Version{
 			Major:      2,
