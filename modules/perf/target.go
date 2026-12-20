@@ -22,7 +22,6 @@ import (
 // timeout bounds the connection and each request.
 const timeout = 3 * time.Second
 
-// errNoListenURI is returned when iproto.listen has no URI.
 var errNoListenURI = errors.New("iproto.listen has no URI")
 
 // connFlags are the flags of a command that connects to an instance.
@@ -32,7 +31,6 @@ type connFlags struct {
 	lookup   sdk.AppLookup
 }
 
-// bind declares the flags on cmd.
 func (f *connFlags) bind(cmd *cobra.Command) {
 	flags := cmd.Flags()
 	flags.StringVarP(&f.username, "username", "u", "", "the user to connect as")
@@ -46,8 +44,7 @@ type listen struct {
 	Params map[string]string `yaml:"params"`
 }
 
-// connect connects to target: a URI, with or without credentials, or
-// APP:INSTANCE. A failure to connect is a failure of the system: tt exits 2.
+// connect dials target (URI or APP:INSTANCE); failure is an ExitSystem error.
 func (f *connFlags) connect(
 	ctx context.Context, services sdk.Services, target string,
 ) (*tarantool.Connection, error) {
@@ -77,10 +74,9 @@ func (f *connFlags) connect(
 	return conn, nil
 }
 
-// dialOpts returns the options of a dialer to target. The credentials are
-// the ones a URI carries, which exclude -u and -p; otherwise -u and -p, and
-// for a URI an empty one is taken from TT_CLI_USERNAME or TT_CLI_PASSWORD,
-// as tt connect takes them.
+// dialOpts builds dialer options for target. Credentials: URI, then -u/-p,
+// then TT_CLI_USERNAME/TT_CLI_PASSWORD for a bare URI. SSL params come
+// from the URI query string.
 func (f *connFlags) dialOpts(
 	ctx context.Context, services sdk.Services, target string,
 ) (dial.Opts, error) {
@@ -115,7 +111,6 @@ func (f *connFlags) dialOpts(
 
 	log.RegisterSecret(opts.Password)
 
-	// host:port?transport=ssl&ssl_ca_file=ca.crt
 	base, query, err := connect.SplitURIQuery(uri)
 	if err != nil {
 		return opts, sdk.WithUsage(err)
@@ -138,9 +133,8 @@ func (f *connFlags) dialOpts(
 	return opts, nil
 }
 
-// instanceListen returns the first iproto.listen entry of the instance
-// target, APP:INSTANCE, names, with its SSL files relative to the
-// application directory made absolute. The URI is taken as it is written.
+// instanceListen returns the first iproto.listen entry of target (APP:INSTANCE),
+// with SSL file paths made absolute relative to the app directory.
 func (f *connFlags) instanceListen(
 	ctx context.Context, services sdk.Services, target string,
 ) (listen, error) {
