@@ -29,6 +29,7 @@ instances:
 - daemon
 - clean
 - data
+- perf 
 - coredump
 - run
 tooling:

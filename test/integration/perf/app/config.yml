@@ -1,0 +1,19 @@
+credentials:
+  users:
+    client:
+      password: 'secret'
+      roles: [super]
+
+iproto:
+  listen:
+    - uri: '127.0.0.1:3301'
+
+groups:
+  group-001:
+    replicasets:
+      replicaset-001:
+        instances:
+          replicaset-001-a:
+            iproto:
+              listen:
+                - uri: '127.0.0.1:3301'
