@@ -27,6 +27,7 @@ func TestClusterShowValidateBrokenTopology(t *testing.T) {
 	findCommand(t, NewClusterCmd(), []string{"show"}, "--validate")
 
 	showCtx.Validate = true
+
 	t.Cleanup(func() { showCtx.Validate = false })
 
 	err := internalClusterShowModule(&cmdcontext.CmdCtx{}, []string{"myapp"})
