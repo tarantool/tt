@@ -610,7 +610,11 @@ func internalClusterShowModule(cmdCtx *cmdcontext.CmdCtx, args []string) error {
 	}
 
 	// It looks like an application or an application:instance.
-	configPath, instName, err = parseAppStr(cmdCtx, args[0])
+	// Only the application is read best effort: an <APP>:<INSTANCE> target keeps
+	// the strict read, as its instance must be found in the topology.
+	bestEffort := showCtx.Validate &&
+		!strings.Contains(args[0], string(running.InstanceDelimiter))
+	configPath, instName, err = parseAppStrOpts(cmdCtx, args[0], bestEffort)
 	if err != nil {
 		return err
 	}
@@ -960,7 +964,17 @@ func readSourceFile(path string) ([]byte, map[string]any, error) {
 // make one up next to its description: the author of the pair adds it, as
 // adding it changes what the pair runs.
 func parseAppStr(cmdCtx *cmdcontext.CmdCtx, appStr string) (string, string, error) {
-	application, instName, err := loadAppTarget(cmdCtx, appStr, false)
+	return parseAppStrOpts(cmdCtx, appStr, false)
+}
+
+// parseAppStrOpts is parseAppStr with bestEffort: with it the cluster config is
+// read as far as it can be, and the topology of the config is not checked
+// against the description, so that tt cluster show --validate reports what is
+// wrong with the config rather than the topology it fails to build.
+func parseAppStrOpts(cmdCtx *cmdcontext.CmdCtx, appStr string, bestEffort bool) (
+	string, string, error,
+) {
+	application, instName, err := loadAppTarget(cmdCtx, appStr, bestEffort)
 	if err != nil {
 		return "", "", err
 	}
