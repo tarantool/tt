@@ -614,6 +614,7 @@ func internalClusterShowModule(cmdCtx *cmdcontext.CmdCtx, args []string) error {
 	// the strict read, as its instance must be found in the topology.
 	bestEffort := showCtx.Validate &&
 		!strings.Contains(args[0], string(running.InstanceDelimiter))
+
 	configPath, instName, err = parseAppStrOpts(cmdCtx, args[0], bestEffort)
 	if err != nil {
 		return err
