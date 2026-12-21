@@ -3,12 +3,16 @@
 package distbuild
 
 import (
+	"bytes"
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/creack/pty"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -141,13 +145,11 @@ hello = "./plugins/hello"
 		CombinedOutput()
 	require.NoError(t, err, string(out))
 
-	out, err = exec.CommandContext(t.Context(), result.Output, "top").CombinedOutput()
+	out, err = exec.CommandContext(t.Context(), result.Output, "top", "--help").CombinedOutput()
+	require.NoError(t, err, string(out))
+	assert.Contains(t, string(out), "Monitor Tarantool instances")
 
-	var exitErr *exec.ExitError
-
-	require.ErrorAs(t, err, &exitErr, string(out))
-	assert.Equal(t, 1, exitErr.ExitCode(), string(out))
-	assert.Contains(t, string(out), "not implemented")
+	t.Run("top", func(t *testing.T) { assertTopQuitsOnKey(t, result.Output) })
 
 	// The build backends are those of the standard module build: the
 	// distribution builds a package as tt does.
@@ -309,6 +311,49 @@ func packageBuild(t *testing.T, tt, project string) ([]byte, error) {
 	cmd.Env = append(os.Environ(), "TT_REGISTRIES="+t.TempDir())
 
 	return cmd.CombinedOutput()
+}
+
+// assertTopQuitsOnKey runs the distribution's top command on a terminal and
+// waits for the first screen before sending the quit key.
+func assertTopQuitsOnKey(t *testing.T, binary string) {
+	t.Helper()
+
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+
+	cmd := exec.CommandContext(ctx, binary, "top")
+
+	cmd.Dir = t.TempDir()
+	cmd.Env = append(cmd.Environ(), "TERM=xterm-256color")
+
+	terminal, err := pty.StartWithSize(cmd, &pty.Winsize{Rows: 24, Cols: 80})
+	require.NoError(t, err)
+
+	defer func() {
+		if cmd.ProcessState == nil {
+			_ = cmd.Process.Kill()
+			_ = cmd.Wait()
+		}
+
+		_ = terminal.Close()
+	}()
+
+	var output []byte
+
+	chunk := make([]byte, 4096)
+	for !bytes.Contains(output, []byte("q to quit")) {
+		count, err := terminal.Read(chunk)
+
+		output = append(output, chunk[:count]...)
+		require.NoError(t, err, "waiting for tt top output: %q", output)
+	}
+
+	assert.Contains(t, string(output), "instance1")
+	assert.Contains(t, string(output), "127.0.0.1:3301")
+
+	_, err = terminal.WriteString("q")
+	require.NoError(t, err)
+	require.NoError(t, cmd.Wait(), "tt top did not exit cleanly after q")
 }
 
 // TestBuildWithoutTheBuildModule builds a distribution without the standard
