@@ -9,9 +9,9 @@ import (
 	"github.com/tarantool/tt/sdk/sdktest"
 )
 
-func TestTopNotImplemented(t *testing.T) {
+func TestTopRequiresTerminal(t *testing.T) {
 	t.Parallel()
 
 	got := sdktest.Run(t, top.New, "top")
-	require.EqualError(t, got.Err, "not implemented")
+	require.EqualError(t, got.Err, "tt top requires an interactive terminal")
 }
