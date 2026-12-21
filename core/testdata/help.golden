@@ -4893,6 +4893,9 @@ USAGE
 
 COMMANDS
   connect     Connect to an instance and print its status
+  start       Start a profiling session on the instance
+  status      Show profiling sessions on the instance
+  stop        Stop the profiling session and fetch the profile
 
 FLAGS
   -h, --help   help for perf
@@ -4920,6 +4923,62 @@ FLAGS
                           or system
       --template string   template of the application the instances are
                           described in (default "default")
+  -u, --username string   the user to connect as
+
+=== tt perf start --help
+Start a profiling session on the instance
+
+USAGE
+  tt perf start (URI | APP:INSTANCE) [flags]
+
+FLAGS
+      --call-graph-type string   call graph type: full or leaf (default "full")
+  -h, --help                     help for start
+      --interval duration        sampling interval (default 10ms)
+      --max-duration duration    max session duration; 0 = use default (1h for
+                                 cpu, 30s for memory)
+      --max-size string          max profile size, e.g. 128MB, 128MiB, 134217728
+                                 (default 128MB) (default "128MB")
+  -p, --password string          the password of the user
+      --scope string             scope the application is looked for in:
+                                 project, user or system
+      --template string          template of the application the instances are
+                                 described in (default "default")
+      --type string              profile type: cpu or memory (default "cpu")
+  -u, --username string          the user to connect as
+
+=== tt perf status --help
+Show profiling sessions on the instance
+
+USAGE
+  tt perf status (URI | APP:INSTANCE) [flags]
+
+FLAGS
+  -o, --format string     output format: table, json or yaml (default "table")
+  -h, --help              help for status
+  -p, --password string   the password of the user
+      --scope string      scope the application is looked for in: project, user
+                          or system
+      --template string   template of the application the instances are
+                          described in (default "default")
+  -u, --username string   the user to connect as
+
+=== tt perf stop --help
+Stop the profiling session and fetch the profile
+
+USAGE
+  tt perf stop (URI | APP:INSTANCE) [flags]
+
+FLAGS
+  -h, --help              help for stop
+      --output string     local path for the profile; "-" writes raw bytes to
+                          stdout
+  -p, --password string   the password of the user
+      --scope string      scope the application is looked for in: project, user
+                          or system
+      --template string   template of the application the instances are
+                          described in (default "default")
+      --type string       profile type (optional if a single session is active)
   -u, --username string   the user to connect as
 
 === tt registry --help

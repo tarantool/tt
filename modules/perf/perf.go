@@ -12,6 +12,16 @@ import (
 	"github.com/tarantool/tt/sdk"
 )
 
+const (
+	profTypeCPU    = "cpu"
+	profTypeMemory = "memory"
+	stateIdle      = "idle"
+	fieldPath      = "path"
+	fieldError     = "error"
+	stoppedByError = "error"
+	argProfType    = "prof_type"
+)
+
 // New builds the perf module's commands: the perf group with its record,
 // start, stop, status, report, and export commands, mounted at the root of tt.
 func New(services sdk.Services) []sdk.Mount {
@@ -19,7 +29,12 @@ func New(services sdk.Services) []sdk.Mount {
 		Use:   "perf",
 		Short: "Performance profiling commands",
 	}
-	group.AddCommand(newConnectCmd(services))
+	group.AddCommand(
+		newConnectCmd(services),
+		newStartCmd(services),
+		newStopCmd(services),
+		newStatusCmd(services),
+	)
 
 	return []sdk.Mount{{Path: "", Cmd: group}}
 }
