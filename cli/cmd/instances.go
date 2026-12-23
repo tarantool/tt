@@ -58,6 +58,7 @@ func instanceOptions(cmdCtx *cmdcontext.CmdCtx) (app.Options, error) {
 		Integrity:        cmdCtx.Integrity,
 		IntegrityFor:     running.AppIntegrity(cmdCtx),
 		BestEffortConfig: false,
+		ValidateConfig:   false,
 	}, nil
 }
 

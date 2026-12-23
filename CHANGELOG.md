@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - `tt binary uninstall` accepts the same full or abbreviated commit hash
   as `tt binary install` for tt and Tarantool Community Edition. If no
   installation matches, the error names the requested version.
+- `tt cluster show <APP> --validate` reports what is wrong with the cluster
+  config, such as a misspelled `group:` key, before it checks the instances
+  of the application against the topology. A pair without a `config.yaml`
+  that its instances need is reported as an incomplete pair.
 
 ## [3.0.0] - 2026-12-14
 
