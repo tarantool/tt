@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -46,7 +47,8 @@ var ErrNoLeader = errors.New("no leader of the config storage among the endpoint
 
 // ErrUnknownOutcome is wrapped by the error of a write to a storage of
 // NewTCSLeaderStorage that may have been applied or not: the connection was
-// lost, or the quorum did not confirm the write in time.
+// lost, or the leader gave the write up without the quorum, and the next leader
+// may still carry it out.
 var ErrUnknownOutcome = errors.New("it is unknown whether the write was applied")
 
 var (
@@ -629,8 +631,15 @@ const readOnlyRefusal = "Can't modify data on a read-only instance"
 var refusals = []string{
 	readOnlyRefusal,
 	"The synchronous transaction queue ",
-	"A rollback for a synchronous transaction is received",
 	"bad storage status: ",
+}
+
+// givenUp are the messages of the errors of a write the leader has given up
+// waiting for the quorum of. The rollback is that of the leader alone: when the
+// other instances have got the write already, the next leader carries it out.
+var givenUp = []string{
+	"Quorum collection for a synchronous transaction is timed out",
+	"A rollback for a synchronous transaction is received",
 }
 
 // isRefused tells whether err is of a transaction that was surely not
@@ -643,17 +652,7 @@ func isRefused(err error) bool {
 
 	var serverErr tarantool.ServerError
 
-	if !errors.As(err, &serverErr) {
-		return false
-	}
-
-	for _, refusal := range refusals {
-		if strings.Contains(serverErr.Error(), refusal) {
-			return true
-		}
-	}
-
-	return false
+	return errors.As(err, &serverErr) && containsAny(serverErr.Error(), refusals)
 }
 
 // isInterrupted tells whether err is of a transaction that may have been
@@ -661,9 +660,11 @@ func isRefused(err error) bool {
 func isInterrupted(err error) bool {
 	var serverErr tarantool.ServerError
 
-	if !errors.As(err, &serverErr) {
-		return true
-	}
+	return !errors.As(err, &serverErr) || containsAny(serverErr.Error(), givenUp)
+}
 
-	return strings.Contains(serverErr.Error(), "Quorum collection for a synchronous transaction")
+func containsAny(message string, parts []string) bool {
+	return slices.ContainsFunc(parts, func(part string) bool {
+		return strings.Contains(message, part)
+	})
 }

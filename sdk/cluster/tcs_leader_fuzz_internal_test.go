@@ -59,6 +59,7 @@ const (
 	simReachQuorum
 	simDropBefore
 	simDropAfter
+	simGiveUp
 	simWait
 	simOps
 )
@@ -104,6 +105,9 @@ type simNode struct {
 	// dropBefore and dropAfter break the connection of the next transaction
 	// before it is applied and after.
 	dropBefore, dropAfter bool
+	// giveUp makes the instance give the next write up after the others have
+	// got it: it reports a rollback, and the next leader carries the write out.
+	giveUp bool
 	// frozen is closed when the instance thaws; nil when it is not frozen.
 	frozen chan struct{}
 	// toldTerm is the term the instance has told the driver last.
@@ -167,7 +171,7 @@ func (s *simStorage) apply(step int, node *simNode) {
 
 	names := [...]string{
 		"elect", "learn", "step down", "freeze", "thaw", "kill", "restart", "lose quorum",
-		"reach quorum", "drop before", "drop after", "wait",
+		"reach quorum", "drop before", "drop after", "give up", "wait",
 	}
 	s.logf("%s %d", names[step], node.idx)
 
@@ -199,6 +203,8 @@ func (s *simStorage) apply(step int, node *simNode) {
 		node.dropBefore = true
 	case simDropAfter:
 		node.dropAfter = true
+	case simGiveUp:
+		node.giveUp = true
 	}
 }
 
@@ -212,7 +218,7 @@ func (s *simStorage) heal(leader, frozen int) {
 		node.thaw()
 
 		node.alive, node.quorum, node.writable = true, true, false
-		node.dropBefore, node.dropAfter = false, false
+		node.dropBefore, node.dropAfter, node.giveUp = false, false, false
 	}
 
 	if frozen != leader {
@@ -321,8 +327,8 @@ func (n *simNode) execute(ctx context.Context, _ []predicate.Predicate,
 
 	var serverErr tarantool.ServerError
 
-	known := err == nil ||
-		(errors.As(err, &serverErr) && !strings.Contains(serverErr.Msg, "Quorum collection"))
+	known := err == nil || (errors.As(err, &serverErr) &&
+		serverErr.Msg != quorumTimeoutMessage && serverErr.Msg != rollbackMessage)
 
 	n.storage.attempts[key] = append(n.storage.attempts[key], known)
 	n.storage.logf("%s on %d: %v", key, n.idx, err)
@@ -374,13 +380,17 @@ func (n *simNode) serve(key string, writes bool) error {
 		time.Sleep(simSynchro)
 		n.storage.mu.Lock()
 
-		return tarantool.ServerError{
-			Msg: "Quorum collection for a synchronous transaction is timed out",
-		}
+		return tarantool.ServerError{Msg: quorumTimeoutMessage}
 	}
 
 	if writes {
 		n.storage.applied[key]++
+	}
+
+	if writes && n.giveUp {
+		n.giveUp = false
+
+		return tarantool.ServerError{Msg: rollbackMessage}
 	}
 
 	if n.dropAfter {
@@ -592,6 +602,7 @@ func simSeeds() map[string][]byte {
 		"leader replaced unaware": simScript([3]int{simElect, 1, 5}, [3]int{simLearn, 0, 3}),
 		"connection lost before":  simScript([3]int{simDropBefore, 0, 4}),
 		"connection lost after":   simScript([3]int{simDropAfter, 0, 4}),
+		"given up":                simScript([3]int{simGiveUp, 0, 4}),
 		"quorum lost": simScript([3]int{simFreeze, 1, 0}, [3]int{simFreeze, 2, 4},
 			[3]int{simLoseQuorum, 0, 5}, [3]int{simThaw, 1, 0}, [3]int{simReachQuorum, 0, 4}),
 		"no leader for long": simScript([3]int{simStepDown, 0, 5}, [3]int{simWait, 0, 5},

@@ -42,6 +42,13 @@ const readOnlyMessage = "builtin/config/storage/init.lua:482: on_success error: 
 	"builtin/config/storage/init.lua:388: operation 2 error: Can't modify data on a " +
 	"read-only instance - state is election follower with term 2, leader is 1"
 
+// The messages of the errors of a leader that has given a write up. The other
+// instances may have got the write, and the next leader carries it out then.
+const (
+	quorumTimeoutMessage = "Quorum collection for a synchronous transaction is timed out"
+	rollbackMessage      = "A rollback for a synchronous transaction is received"
+)
+
 // fakeInstance is an instance of a Tarantool config storage that answers as
 // it is told to and records the transactions it gets.
 type fakeInstance struct {
@@ -494,9 +501,8 @@ func TestLeaderDriver_repeatsRefused(t *testing.T) {
 func TestLeaderDriver_unknownOutcome(t *testing.T) {
 	for name, onTxn := range map[string]func() (string, bool){
 		"connection lost": func() (string, bool) { return "", true },
-		"no quorum": func() (string, bool) {
-			return "Quorum collection for a synchronous transaction is timed out", false
-		},
+		"no quorum":       func() (string, bool) { return quorumTimeoutMessage, false },
+		"given up":        func() (string, bool) { return rollbackMessage, false },
 	} {
 		t.Run(name, func(t *testing.T) {
 			inst := startInstance(t, false, 2)
