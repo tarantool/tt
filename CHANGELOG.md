@@ -18,6 +18,11 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   `sdk/build/v3.0.0`, were read as one more `v3.0.0`, so `tt search tt`
   listed 3.0.0 ten times and before the `v3.0.0` tag itself existed.
 
+### Security
+
+- Updated Go to 1.26.12, `golang.org/x/net` to v0.64.0 and
+  `github.com/klauspost/compress` to v1.20.2 to address known vulnerabilities.
+
 ## [2.16.0] - 2026-12-01
 
 This release restores support for Linux amd64 CPUs without AVX2 and fixes

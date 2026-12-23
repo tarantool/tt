@@ -1,6 +1,6 @@
 module github.com/tarantool/tt/lib/connect
 
-go 1.26.10
+go 1.26.12
 
 require (
 	github.com/pmezard/go-difflib v1.0.0
