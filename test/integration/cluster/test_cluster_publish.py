@@ -1,5 +1,6 @@
 import os
 import pty
+import re
 import shutil
 import signal
 import subprocess
@@ -401,11 +402,17 @@ def tcs_cluster(tmp_path):
 
     with open(os.path.join(os.path.dirname(__file__), "test_tcs_app", "config.yaml")) as f:
         config = yaml.safe_load(f)
-    # The user has the rights tt needs to publish and no others.
-    config["credentials"]["users"]["client"]["privileges"] = [
-        {"permissions": ["execute"], "lua_call": ["config.storage.txn"]},
-        {"permissions": ["read", "write"], "spaces": ["config_storage", "config_storage_meta"]},
-    ]
+    # client has the rights tt needs to publish and no others, and operator has
+    # the right to look for the leader through a replica as well.
+    spaces = {"permissions": ["read", "write"], "spaces": ["config_storage", "config_storage_meta"]}
+    for user, functions in [
+        ("client", ["config.storage.txn"]),
+        ("operator", ["config.storage.txn", "box.info"]),
+    ]:
+        config["credentials"]["users"][user] = {
+            "password": "secret",
+            "privileges": [{"permissions": ["execute"], "lua_call": functions}, spaces],
+        }
     config["groups"]["group-001"]["replicasets"]["replicaset-001"]["instances"] = {
         name: {"iproto": {"listen": [{"uri": f"127.0.0.1:{port}"}]}} for name, port in ports.items()
     }
@@ -513,6 +520,47 @@ def test_cluster_publish_app_to_the_leader_of_its_storage(tt_cmd, tmp_path, tcs_
     assert "no leader of the config storage among the endpoints" in out
     for port in replicas:
         assert f"tcp://127.0.0.1:{port}: the instance is read-only" in out
+
+
+def test_cluster_writes_through_a_replica(tt_cmd, tmp_path, tcs_cluster):
+    """The commands that write to a config storage by the URI of a replica
+    find its leader and write there. Without the right to call box.info they
+    fail and say what to do."""
+    leader, replicas, _ = tcs_cluster
+    src = tmp_path / "src.yaml"
+    src.write_text(valid_cluster_cfg + storage_instance_cfg)
+    host = f"127.0.0.1:{replicas[0]}"
+    uri = f"http://operator:secret@{host}/replica"
+    worker = f"{uri}/host/worker"
+
+    def run(*args):
+        rc, out = run_command_and_get_output([tt_cmd, "cluster", *args], cwd=tmp_path)
+        assert rc == 0, out
+        return out
+
+    run("publish", "--yes", uri, str(src))
+    assert stored_config(tt_cmd, leader, "/replica") == yaml.safe_load(src.read_text())
+
+    run("replicaset", "roles", "add", "-f", "-G", uri, "my.role")
+    assert stored_config(tt_cmd, leader, "/replica")["roles"] == ["my.role"]
+    run("replicaset", "roles", "remove", "-f", "-G", uri, "my.role")
+    assert not stored_config(tt_cmd, leader, "/replica").get("roles")
+
+    out = run("failover", "switch", uri, "master")
+    task = re.search(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", out).group()
+    assert "new_master: master" in run("failover", "switch-status", uri, task)
+
+    run("worker", "publish", worker, str(src))
+    assert yaml.safe_load(run("worker", "show", worker)) == yaml.safe_load(src.read_text())
+    run("worker", "delete", worker)
+
+    rc, out = run_command_and_get_output(
+        [tt_cmd, "cluster", "publish", "--yes", uri.replace("operator", "client"), str(src)],
+        cwd=tmp_path,
+    )
+    assert rc == 1
+    assert "Can't modify data on a read-only instance" in out
+    assert "give the URI of the leader, or let the user call box.info on this instance" in out
 
 
 def test_cluster_publish_app_past_a_frozen_endpoint(tt_cmd, tmp_path, tcs_cluster):

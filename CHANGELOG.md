@@ -35,6 +35,10 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - The commands that read the cluster config of an application from a Tarantool
   config storage, such as `tt instance start` and `tt cluster show`, do not
   wait for an endpoint that hangs: they ask the next one after 0.3 seconds.
+- The `tt cluster` commands that write to a Tarantool config storage by a URI
+  accept the URI of a replica: they find the leader through it and write there.
+  The user needs the right to call `box.info`, which the `config_storage`
+  template of `tt create` grants now.
 
 ## [3.0.0] - 2026-12-14
 

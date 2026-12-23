@@ -18,6 +18,7 @@ import (
 	"github.com/tarantool/go-storage/v2/tx"
 	"github.com/tarantool/go-storage/v2/watch"
 	"github.com/tarantool/go-tarantool/v3"
+	"github.com/vmihailenco/msgpack/v5"
 )
 
 const (
@@ -54,6 +55,8 @@ var (
 	errUnknownStatus = errors.New("the instance does not tell whether it is read-only")
 	errStaleTerm     = errors.New("the instance is a leader of an old term")
 	errNoAnswer      = errors.New("the instance has not answered")
+
+	errOtherReplicaset = errors.New("the instance is of another replicaset")
 )
 
 // NewTCSLeaderStorage returns a Tarantool config storage that is served by
@@ -82,15 +85,7 @@ var (
 // cleanup when finished.
 func NewTCSLeaderStorage(ctx context.Context, endpoints []gsconnect.Config,
 ) (gstorage.Storage, gsconnect.CleanupFunc, error) {
-	members := make([]member, 0, len(endpoints))
-	for _, endpoint := range endpoints {
-		members = append(members, member{
-			name: strings.Join(endpoint.Endpoints, ","),
-			node: &tcsNode{endpoint: endpoint, conn: nil},
-		})
-	}
-
-	return newLeaderStorage(ctx, newLeaderDriver(members, leaderTimeout))
+	return newLeaderStorage(ctx, newLeaderDriver(newMembers(endpoints, ""), leaderTimeout))
 }
 
 func newLeaderStorage(ctx context.Context, leader *leaderDriver,
@@ -124,6 +119,8 @@ type leaderNode interface {
 type nodeState struct {
 	// term is the election term the instance knows.
 	term uint64
+	// replicaset is the UUID of the replicaset of the instance, encoded.
+	replicaset string
 	// err is why the instance is not the leader; nil when it may be.
 	err error
 }
@@ -447,14 +444,42 @@ func pause(ctx context.Context, interval time.Duration) bool {
 // tcsNode is an instance of a config storage at endpoint.
 type tcsNode struct {
 	endpoint gsconnect.Config
+	// replicaset is the UUID of the replicaset the instance must belong to,
+	// encoded; empty for any.
+	replicaset string
 	// conn is the connection ask has made; nil when there is none.
 	conn tarantool.Connector
 }
 
 var _ leaderNode = (*tcsNode)(nil)
 
+// newMembers returns the members at endpoints. The ones that turn out to be
+// in another replicaset than the given one, unless it is empty, are taken for
+// unreachable.
+func newMembers(endpoints []gsconnect.Config, replicaset string) []member {
+	members := make([]member, 0, len(endpoints))
+	for _, endpoint := range endpoints {
+		members = append(members, member{
+			name: strings.Join(endpoint.Endpoints, ","),
+			node: &tcsNode{endpoint: endpoint, replicaset: replicaset, conn: nil},
+		})
+	}
+
+	return members
+}
+
 // ask implements leaderNode.
 func (n *tcsNode) ask(ctx context.Context) (nodeState, error) {
+	state, err := n.askAny(ctx)
+	if err == nil && n.replicaset != "" && state.replicaset != n.replicaset {
+		return nodeState{term: 0, replicaset: "", err: nil}, errOtherReplicaset
+	}
+
+	return state, err
+}
+
+// askAny is ask that does not look at the replicaset of the instance.
+func (n *tcsNode) askAny(ctx context.Context) (nodeState, error) {
 	timeout := n.endpoint.DialTimeout
 	if timeout == 0 {
 		timeout = defaultStorageConnectTimeout
@@ -475,7 +500,7 @@ func (n *tcsNode) ask(ctx context.Context) (nodeState, error) {
 
 	conn, err := n.connect(askCtx)
 	if err != nil {
-		return nodeState{term: 0, err: nil}, err
+		return nodeState{term: 0, replicaset: "", err: nil}, err
 	}
 
 	n.conn = conn
@@ -531,17 +556,23 @@ func readState(ctx context.Context, conn tarantool.Connector) (nodeState, error)
 		Status string `msgpack:"status"`
 	}
 
+	// The UUID is only compared, so it is left encoded.
+	var identity struct {
+		Replicaset msgpack.RawMessage `msgpack:"replicaset_uuid"`
+	}
+
 	// The requests go together, for one round trip, and are waited for then.
 	readStatus := requestEvent(ctx, conn, "box.status", &status)
 	readElection := requestEvent(ctx, conn, "box.election", &election)
 	readStorage := requestEvent(ctx, conn, "config.storage.info", &storage)
+	readID := requestEvent(ctx, conn, "box.id", &identity)
 
-	err := errors.Join(readStatus(), readElection(), readStorage())
+	err := errors.Join(readStatus(), readElection(), readStorage(), readID())
 	if err != nil {
-		return nodeState{term: 0, err: nil}, err
+		return nodeState{term: 0, replicaset: "", err: nil}, err
 	}
 
-	state := nodeState{term: election.Term, err: nil}
+	state := nodeState{term: election.Term, replicaset: string(identity.Replicaset), err: nil}
 
 	switch {
 	case status.ReadOnly == nil:
@@ -588,12 +619,15 @@ func hasWrites(ops []operation.Operation) bool {
 	return false
 }
 
+// readOnlyRefusal is the message of the error of a write on a replica.
+const readOnlyRefusal = "Can't modify data on a read-only instance"
+
 // refusals are the messages of the errors an instance that is not the leader,
 // or not a working one yet, refuses a transaction with. The messages are
 // matched rather than the codes, as the storage wraps the error of an
 // operation of a transaction into a string of its own.
 var refusals = []string{
-	"Can't modify data on a read-only instance",
+	readOnlyRefusal,
 	"The synchronous transaction queue ",
 	"A rollback for a synchronous transaction is received",
 	"bad storage status: ",

@@ -587,6 +587,11 @@ func getTarantoolCfg(connOpts ConnectOpts, uriOpts sdkconnect.URIOpts) gsconnect
 }
 
 // NewStorageConnection determines a storage based on the opts.
+//
+// The URI of a Tarantool config storage names one instance, which may be a
+// replica: a write the instance refuses as one goes to the leader, which is
+// found among the instances it replicates from. That takes the right to call
+// box.info on the instance.
 func NewStorageConnection(
 	connOpts ConnectOpts, opts sdkconnect.URIOpts,
 ) (gstorage.Storage, gsconnect.CleanupFunc, string, error) {
@@ -600,7 +605,7 @@ func NewStorageConnection(
 
 	tcsCfg := getTarantoolCfg(connOpts, opts)
 
-	stor, cleanup, errTCS := NewTCSStorage(context.Background(), tcsCfg)
+	stor, cleanup, errTCS := newFollowingStorage(context.Background(), tcsCfg)
 	if errTCS == nil {
 		return stor, cleanup, tcsStorageType, nil
 	}

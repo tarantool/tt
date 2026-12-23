@@ -213,7 +213,24 @@ forward them there from a replica. For an application whose `config.yaml`
 points to such a storage, `tt cluster publish` asks all the endpoints of
 `config.storage` and publishes to the leader, so list every instance of the
 storage there. While the storage elects a leader, tt waits for it for up to 15
-seconds. A URI names one instance: give the one of the leader.
+seconds.
+
+A URI names one instance, and it may be a replica. When the instance refuses a
+write as one, tt asks it for the instances it replicates from and writes to the
+leader among them, with the same user, password and TLS settings. This works
+for every command that writes by a URI: `tt cluster publish`, `tt cluster
+replicaset`, `tt cluster failover switch` and `tt cluster worker`. The user
+needs the right to call `box.info` for that:
+
+```yaml
+privileges:
+  - permissions: [execute]
+    lua_call: [config.storage.txn, box.info]
+```
+
+The instances give the addresses they reach each other at
+(`iproto.advertise.peer`), so these addresses must be reachable from where tt
+runs. Otherwise, give the URI of the leader.
 
 When the connection breaks in the middle of a write, or the storage loses its
 quorum, tt fails with `it is unknown whether the write was applied`. Check what

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -21,15 +22,19 @@ import (
 
 // The IPROTO constants the fake instance needs.
 const (
-	iprotoCall      = 0x0a
-	iprotoID        = 0x49
-	iprotoWatchOnce = 0x4d
-	iprotoKeyTuple  = 0x21
-	iprotoKeyData   = 0x30
-	iprotoKeyError  = 0x31
-	iprotoKeyEvent  = 0x57
-	iprotoError     = 0x8000
+	iprotoCall        = 0x0a
+	iprotoID          = 0x49
+	iprotoWatchOnce   = 0x4d
+	iprotoKeyTuple    = 0x21
+	iprotoKeyFunction = 0x22
+	iprotoKeyData     = 0x30
+	iprotoKeyError    = 0x31
+	iprotoKeyEvent    = 0x57
+	iprotoError       = 0x8000
 )
+
+// infoDenied is the error of a call of box.info without the right to.
+const infoDenied = "Execute access to function 'box.info' is denied for user 'client'"
 
 // readOnlyMessage is how a config storage reports the write of a transaction
 // on a read-only instance.
@@ -46,6 +51,10 @@ type fakeInstance struct {
 	readOnly bool
 	term     uint64
 	storage  string
+	// replicaset is the UUID of the replicaset.
+	replicaset string
+	// replication is box.info.replication; box.info is denied when it is nil.
+	replication any
 	// silent hides the box.status event.
 	silent bool
 	// frozen makes the instance hang: it accepts connections and answers
@@ -69,6 +78,7 @@ func startInstance(t *testing.T, readOnly bool, term uint64) *fakeInstance {
 
 	inst := &fakeInstance{
 		addr: listener.Addr().String(), readOnly: readOnly, term: term, storage: "connected",
+		replicaset: "one",
 	}
 
 	var workers sync.WaitGroup
@@ -219,9 +229,27 @@ func (i *fakeInstance) answer(kind uint64, body map[uint64]any) (uint64, any, bo
 			data = append(data, map[string]any{"term": i.term, "is_ro": i.readOnly})
 		case "config.storage.info":
 			data = append(data, map[string]any{"status": i.storage})
+		case "box.id":
+			data = append(data, map[string]any{"replicaset_uuid": i.replicaset})
 		}
 	case iprotoCall:
-		i.txns = append(i.txns, operationNames(body))
+		if body[iprotoKeyFunction] == "box.info" {
+			if i.replication == nil {
+				return iprotoError | 0x2a, map[uint64]any{iprotoKeyError: infoDenied}, false
+			}
+
+			data = append(data, map[string]any{"id": 1, "replication": i.replication})
+
+			break
+		}
+
+		names := operationNames(body)
+
+		i.txns = append(i.txns, names)
+
+		if i.readOnly && i.onTxn == nil && slices.Contains(names, "put") {
+			return iprotoError | 0x20, map[uint64]any{iprotoKeyError: readOnlyMessage}, false
+		}
 
 		if i.onTxn != nil {
 			message, drop := i.onTxn()
