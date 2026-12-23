@@ -258,6 +258,7 @@ func completeSystemdApp(
 		Integrity:        cmdCtx.Integrity,
 		IntegrityFor:     nil,
 		BestEffortConfig: true,
+		ValidateConfig:   false,
 	}), cobra.ShellCompDirectiveNoFileComp
 }
 

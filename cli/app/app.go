@@ -73,6 +73,15 @@ type Options struct {
 	// storage before the first publication among them, and is checked
 	// against the description instead (App.CheckTopology).
 	BestEffortConfig bool
+	// ValidateConfig loads the pair for tt cluster show --validate, which
+	// validates the cluster config and only then checks the description
+	// against its topology (App.CheckTopology), on the same config. The
+	// config of the pair is read whether the description needs it or not,
+	// as far as it can be read: a missing or broken one is App.ConfigError,
+	// as with BestEffortConfig. Nothing is discovered from the processes:
+	// "*" stands for no instance, and the runtime directories are not read.
+	// The topology is not checked, so that the config is validated first.
+	ValidateConfig bool
 }
 
 // App is an application found and loaded with its pair.

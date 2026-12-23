@@ -610,17 +610,60 @@ func internalClusterShowModule(cmdCtx *cmdcontext.CmdCtx, args []string) error {
 	}
 
 	// It looks like an application or an application:instance.
-	// Only the application is read best effort: an <APP>:<INSTANCE> target keeps
-	// the strict read, as its instance must be found in the topology.
-	bestEffort := showCtx.Validate &&
-		!strings.Contains(args[0], string(running.InstanceDelimiter))
+	// An application is validated as a whole, its config first and its topology
+	// only once the config is valid. An <APP>:<INSTANCE> target keeps the strict
+	// read, as its instance must be found in the topology.
+	if showCtx.Validate && !strings.Contains(args[0], string(running.InstanceDelimiter)) {
+		return showValidatedApp(cmdCtx, args[0])
+	}
 
-	configPath, instName, err = parseAppStrOpts(cmdCtx, args[0], bestEffort)
+	configPath, instName, err = parseAppStr(cmdCtx, args[0])
 	if err != nil {
 		return err
 	}
 
 	return clustercmd.ShowCluster(showCtx, configPath, instName)
+}
+
+// showValidatedApp shows and validates the cluster config of the application
+// appName, for tt cluster show --validate. The pair is loaded with
+// app.Options.ValidateConfig: its config is read once, as far as it can be
+// read, and nothing is discovered from the processes. The config is validated
+// first, and the topology of the application is checked against its
+// description only when it is valid, so that the errors of the config are
+// reported rather than the instances the description names being missing from
+// a topology the config fails to build.
+func showValidatedApp(cmdCtx *cmdcontext.CmdCtx, appName string) error {
+	opts, err := instanceTargetOptions(cmdCtx)
+	if err != nil {
+		return err
+	}
+
+	opts.ValidateConfig = true
+
+	application, err := app.Load(context.Background(), appName, opts)
+	if err != nil {
+		return fmt.Errorf("unable to resolve the application %q: %w", appName, err)
+	}
+
+	// A pair whose description needs the config it lacks is incomplete, which
+	// is said as such, as tt cluster publish says it.
+	if errors.Is(application.ConfigError, app.ErrIncompletePair) {
+		return application.ConfigError
+	}
+
+	configPath, err := appConfigFile(application)
+	if err != nil {
+		return err
+	}
+
+	if application.ConfigError != nil {
+		return fmt.Errorf("failed to get a cluster configuration: %w", application.ConfigError)
+	}
+
+	return clustercmd.ShowAppConfig(showCtx, application.Config, func(topology []string) error {
+		return application.CheckTopology(topology, configPath)
+	})
 }
 
 // configFileTarget reports whether target, of tt cluster show, names a
@@ -965,17 +1008,7 @@ func readSourceFile(path string) ([]byte, map[string]any, error) {
 // make one up next to its description: the author of the pair adds it, as
 // adding it changes what the pair runs.
 func parseAppStr(cmdCtx *cmdcontext.CmdCtx, appStr string) (string, string, error) {
-	return parseAppStrOpts(cmdCtx, appStr, false)
-}
-
-// parseAppStrOpts is parseAppStr with bestEffort: with it the cluster config is
-// read as far as it can be, and the topology of the config is not checked
-// against the description, so that tt cluster show --validate reports what is
-// wrong with the config rather than the topology it fails to build.
-func parseAppStrOpts(cmdCtx *cmdcontext.CmdCtx, appStr string, bestEffort bool) (
-	string, string, error,
-) {
-	application, instName, err := loadAppTarget(cmdCtx, appStr, bestEffort)
+	application, instName, err := loadAppTarget(cmdCtx, appStr, false)
 	if err != nil {
 		return "", "", err
 	}

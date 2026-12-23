@@ -305,6 +305,9 @@ type loadedPair struct {
 // (runningInstances): tt cluster publish may drop an instance of "*" from
 // the topology (App.CheckTopology), which does not stop it, and it is still
 // there to be stopped and looked at.
+//
+// With Options.ValidateConfig the config is read by loadValidatedPair instead,
+// which expands and discovers nothing, and leaves the topology to the caller.
 func loadPair(ctx context.Context, pair Pair, loc location, opts Options) (loadedPair, error) {
 	bestEffort := opts.BestEffortConfig
 	check := !bestEffort
@@ -326,6 +329,10 @@ func loadPair(ctx context.Context, pair Pair, loc location, opts Options) (loade
 		config:    nil,
 		configErr: nil,
 		orphans:   nil,
+	}
+
+	if opts.ValidateConfig {
+		return loadValidatedPair(ctx, pair, desc, opts.Integrity, loaded), nil
 	}
 
 	if len(clusterRecords(desc)) == 0 {
@@ -379,6 +386,36 @@ func loadPair(ctx context.Context, pair Pair, loc location, opts Options) (loade
 	}
 
 	return loaded, nil
+}
+
+// loadValidatedPair reads the cluster config of pair for Options.ValidateConfig,
+// as far as it can be read, into loaded. It reads the config even when the
+// description does not need it, so that tt cluster show --validate validates
+// it; a pair without a config and without the need for one is left to the
+// caller, which says so. Nothing is expanded or discovered from the processes,
+// and the topology is not read: App.CheckTopology checks it once the config is
+// valid, on the config read here.
+func loadValidatedPair(
+	ctx context.Context,
+	pair Pair,
+	desc instances.Description,
+	integ integrity.IntegrityCtx,
+	loaded loadedPair,
+) loadedPair {
+	if pair.ConfigFile == "" && len(clusterRecords(desc)) == 0 {
+		return loaded
+	}
+
+	cfg, _, err := readConfig(ctx, pair, desc, integ, false)
+	if err != nil {
+		loaded.configErr = err
+
+		return loaded
+	}
+
+	loaded.config = cfg
+
+	return loaded
 }
 
 // readDescription reads and parses the instances description of pair, for

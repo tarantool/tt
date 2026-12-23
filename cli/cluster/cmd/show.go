@@ -67,6 +67,30 @@ func ShowCluster(showCtx ShowCtx, path, name string) error {
 	return printClusterConfig(config, name, showCtx.Validate)
 }
 
+// ShowAppConfig shows the cluster config cfg of an application, as the
+// application loaded it, and validates it when showCtx.Validate. The topology
+// of the config is checked by checkTopology only once the config is valid, so
+// that its errors are reported rather than the topology it fails to build.
+// The config is the one validated, not a read of its own, so the two checks
+// see the same config.
+func ShowAppConfig(
+	showCtx ShowCtx,
+	cfg *goconfig.MutableConfig,
+	checkTopology func(topology []string) error,
+) error {
+	err := printClusterConfig(cfg, "", showCtx.Validate)
+	if err != nil || !showCtx.Validate {
+		return err
+	}
+
+	topology, err := cluster.Instances(cfg.Snapshot())
+	if err != nil {
+		return fmt.Errorf("cannot read the topology of the cluster configuration: %w", err)
+	}
+
+	return checkTopology(topology)
+}
+
 // printClusterConfig prints a full-merged cluster configuration or an instance
 // configuration if the instance name is specified.
 func printClusterConfig(cconfig *goconfig.MutableConfig,
