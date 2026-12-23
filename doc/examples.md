@@ -208,6 +208,17 @@ script, without a terminal on the standard input, the command fails with code
 tt cluster publish --yes "http://localhost:2379/tt" cluster.yaml
 ```
 
+A Tarantool config storage takes writes on its leader only and does not
+forward them there from a replica. For an application whose `config.yaml`
+points to such a storage, `tt cluster publish` asks all the endpoints of
+`config.storage` and publishes to the leader, so list every instance of the
+storage there. While the storage elects a leader, tt waits for it for up to 15
+seconds. A URI names one instance: give the one of the leader.
+
+When the connection breaks in the middle of a write, or the storage loses its
+quorum, tt fails with `it is unknown whether the write was applied`. Check what
+the storage holds with `tt cluster show`, and publish again if needed.
+
 As an example, let's assume we are running etcd on `localhost:2379` (the
 default host and port). We also has two files with a cluster and an instance
 configuration:
