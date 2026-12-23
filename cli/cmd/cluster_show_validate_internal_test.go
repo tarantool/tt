@@ -3,10 +3,27 @@ package cmd
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 )
+
+// clearAmbientTTEnv unsets the TT_* variables that the caller inherited, and
+// restores them after the test, so that the fixture alone sets the config.
+func clearAmbientTTEnv(t *testing.T) {
+	t.Helper()
+
+	for _, kv := range os.Environ() {
+		if !strings.HasPrefix(kv, "TT_") {
+			continue
+		}
+
+		k, _, _ := strings.Cut(kv, "=")
+		t.Setenv(k, os.Getenv(k))
+		require.NoError(t, os.Unsetenv(k))
+	}
+}
 
 // clusterShow runs tt cluster show of target with flags through its command
 // handler, as the command line does, and returns the error of the command.
@@ -28,6 +45,7 @@ func clusterShow(t *testing.T, target string, flags ...string) error {
 //
 //nolint:paralleltest // Sets the environment, the working directory and the flags.
 func TestClusterShowValidateBrokenTopology(t *testing.T) {
+	clearAmbientTTEnv(t)
 	_, project := lookupFixture(t)
 
 	writeFiles(t, project, map[string]string{
@@ -50,6 +68,7 @@ func TestClusterShowValidateBrokenTopology(t *testing.T) {
 //
 //nolint:paralleltest // Sets the environment, the working directory and the flags.
 func TestClusterShowChecksTopology(t *testing.T) {
+	clearAmbientTTEnv(t)
 	_, project := lookupFixture(t)
 
 	writeFiles(t, project, map[string]string{
@@ -81,6 +100,7 @@ func TestClusterShowChecksTopology(t *testing.T) {
 //
 //nolint:paralleltest // Sets the environment, the working directory and the flags.
 func TestClusterShowValidatePasses(t *testing.T) {
+	clearAmbientTTEnv(t)
 	_, project := lookupFixture(t)
 
 	writeFiles(t, project, map[string]string{
@@ -98,6 +118,7 @@ func TestClusterShowValidatePasses(t *testing.T) {
 //
 //nolint:paralleltest // Sets the environment, the working directory and the flags.
 func TestClusterShowValidateIncompletePair(t *testing.T) {
+	clearAmbientTTEnv(t)
 	_, project := lookupFixture(t)
 
 	writeFiles(t, project, map[string]string{
@@ -121,6 +142,7 @@ func TestClusterShowValidateIgnoresRuntimeDirs(t *testing.T) {
 		t.Skip("a root user reads a directory whatever its permissions")
 	}
 
+	clearAmbientTTEnv(t)
 	_, project := lookupFixture(t)
 
 	writeFiles(t, project, map[string]string{
