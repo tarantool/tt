@@ -41,7 +41,7 @@ concurrency:
 
 env:
   # Note: Use exactly match version of tool, to avoid unexpected issues with test on CI.
-  GO_VERSION: '1.26.10'
+  GO_VERSION: '1.26.12'
   # Trivy 0.76.1, the same index in ghcr.io, docker.io and public.ecr.aws.
   # Its /usr/local/bin/trivy is byte for byte the binary of
   # trivy_0.76.1_Linux-64bit.tar.gz, whose sigstore bundle verifies against

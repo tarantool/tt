@@ -1,6 +1,6 @@
 module github.com/tarantool/tt/lib/integrity
 
-go 1.26.10
+go 1.26.12
 
 require (
 	github.com/spf13/pflag v1.0.10
