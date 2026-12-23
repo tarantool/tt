@@ -29,6 +29,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   hangs is not waited for. If the leader changes, it waits for the new one for
   up to 15 seconds and writes there. `NewTCSLeaderStorage` of `sdk/cluster`
   does it for a module.
+- `tt cluster publish` replaces a whole configuration in a Tarantool config
+  storage in one transaction, as tt 2 does. A failure between the removal of
+  the old configuration and the write of the new one left the storage empty.
 
 ## [3.0.0] - 2026-12-14
 

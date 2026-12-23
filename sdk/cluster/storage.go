@@ -64,6 +64,9 @@ const (
 // DataPublisher as well as direct Get/Put/Watch/Close operations on individual
 // keys.
 type RawStorage struct {
+	// base is the storage scoped to the prefix, for the transactions of
+	// several operations; storage is bound to it.
+	base           gstorage.Storage
 	storage        *integrity.Store[StorageDataType]
 	codec          *integrity.Codec[StorageDataType]
 	cleanup        func()
@@ -138,6 +141,7 @@ func NewStorage(
 	}
 
 	return &RawStorage{
+		base:           storage,
 		storage:        codecBuild.Bind(storage),
 		codec:          codecBuild,
 		cleanup:        nil,
@@ -250,6 +254,10 @@ func (r *RawStorage) Publish(revision int64, data []byte) error {
 			r.storageType, errTargetRevisionIsNotSupported, revision)
 	}
 
+	if r.storageType == tcsStorageType {
+		return r.replaceAll(ctx, data)
+	}
+
 	err := r.storage.Delete(ctx, "/", integrity.WithPrefix())
 	if err != nil {
 		return fmt.Errorf("failed to clean data from %s: %w", r.storageType, err)
@@ -325,6 +333,25 @@ func (r *RawStorage) Watch(ctx context.Context, key string) (<-chan WatchEvent, 
 	}()
 
 	return events, nil
+}
+
+// replaceAll replaces all the keys with the prefix with data in one
+// transaction: a failure in the middle, such as a change of the leader, must
+// not leave the storage without a configuration. etcd refuses a transaction
+// that deletes a key and puts it.
+func (r *RawStorage) replaceAll(ctx context.Context, data []byte) error {
+	txn := integrity.NewTx(r.base)
+
+	// The errors of the operations are those of Commit too.
+	_ = r.codec.TxDelete(txn, "/", integrity.WithPrefix())
+	_ = r.codec.TxPut(txn, r.normalizeName("all"), data)
+
+	_, err := txn.Commit(ctx)
+	if err != nil {
+		return fmt.Errorf("failed to publish data into %s: %w", r.storageType, err)
+	}
+
+	return nil
 }
 
 // integrityError reports the value under name that failed the integrity
