@@ -92,6 +92,7 @@ func completeTarget(
 		Integrity:        cmdCtx.Integrity,
 		IntegrityFor:     nil,
 		BestEffortConfig: true,
+		ValidateConfig:   false,
 	}
 
 	scp, err := app.ParseScope(flagValue(cmd, scopeFlag))
