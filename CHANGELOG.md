@@ -32,6 +32,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - `tt cluster publish` replaces a whole configuration in a Tarantool config
   storage in one transaction, as tt 2 does. A failure between the removal of
   the old configuration and the write of the new one left the storage empty.
+- The commands that read the cluster config of an application from a Tarantool
+  config storage, such as `tt instance start` and `tt cluster show`, do not
+  wait for an endpoint that hangs: they ask the next one after 0.3 seconds.
 
 ## [3.0.0] - 2026-12-14
 

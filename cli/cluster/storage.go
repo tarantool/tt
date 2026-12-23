@@ -32,7 +32,12 @@ var (
 // config file that cannot be read as one.
 var ErrConfigFile = errors.New("cannot read the cluster config file")
 
-const defaultEtcdTimeout = 3 * time.Second
+const (
+	defaultEtcdTimeout = 3 * time.Second
+	// tcsReadDelay is how long an endpoint of a Tarantool config storage may
+	// be silent before the next one is asked as well.
+	tcsReadDelay = 300 * time.Millisecond
+)
 
 // storageKeys are the sections of a cluster config that point to the config
 // storage the rest of the cluster config is kept in.
@@ -374,7 +379,7 @@ func readStorageFromConfig(
 		return result, cleanup, nil
 	}
 
-	tcsResult, err := readTcs(ctx, ref, collectorFactory)
+	tcsResult, err := readTcs(ctx, ref, integ)
 	if err != nil {
 		return nil, nil, ref.unreadable(err)
 	}
@@ -723,60 +728,65 @@ func tcsEndpoint(idx int, rawEp any, timeout time.Duration) (storageEndpoint, er
 	}, nil
 }
 
-// readTcs connects to the first reachable endpoint of the TCS ref names, and
-// returns the YAML of the cluster config there, its keys merged by
-// CollectDataBytes, which parses them.
-//
-// Per TCS semantics: stop on first successful connect, aggregate errors only if
-// all endpoints fail.
-func readTcs(
-	ctx context.Context,
-	ref storageRef,
-	collectorFactory sdkcluster.Factory,
+// readTcs returns the YAML of the cluster config the TCS ref names keeps, its
+// keys merged by CollectDataBytes, which parses them. Every instance of a TCS
+// serves reads, and serves the latest data only, so the first endpoint that
+// answers is enough; the next one is tried when an endpoint fails or is silent
+// for tcsReadDelay. The errors are told only when no endpoint gives a config.
+func readTcs(ctx context.Context, ref storageRef, integ integrity.IntegrityCtx) ([]byte, error) {
+	config, errs := staggered(ctx, len(ref.endpoints), tcsReadDelay,
+		func(ctx context.Context, idx int) ([]byte, error) {
+			return readTcsEndpoint(ctx, ref, ref.endpoints[idx], integ)
+		},
+		// The storage is empty, whichever endpoint says it.
+		func(err error) bool { return errors.Is(err, sdkcluster.ErrNoConfiguration) })
+
+	if len(errs) > 0 || config == nil {
+		return nil, errors.Join(append(slices.Clone(ref.errs), errs...)...)
+	}
+
+	return config, nil
+}
+
+// readTcsEndpoint returns the YAML of the cluster config endpoint, one of the
+// TCS ref names, serves.
+func readTcsEndpoint(ctx context.Context, ref storageRef, endpoint storageEndpoint,
+	integ integrity.IntegrityCtx,
 ) ([]byte, error) {
-	connectionErrors := slices.Clone(ref.errs)
-
-	for _, endpoint := range ref.endpoints {
-		stor, gsCleanup, err := ref.open(ctx, endpoint)
-		if err != nil {
-			connectionErrors = append(connectionErrors,
-				fmt.Errorf("%s: connect: %w", endpoint.name, err))
-
-			continue
-		}
-		defer gsCleanup()
-
-		tcsCollector, err := collectorFactory.NewRemoteStorage(
-			stor,
-			ref.prefix,
-			"",
-			ref.timeout,
-			storageTarantool,
-		)
-		if err != nil {
-			connectionErrors = append(connectionErrors,
-				fmt.Errorf("%s: create collector: %w", endpoint.name, err))
-
-			continue
-		}
-
-		rawBytes, err := CollectDataBytes(ctx, tcsCollector)
-		if err != nil {
-			connectionErrors = append(connectionErrors,
-				fmt.Errorf("%s: collect: %w", endpoint.name, err))
-
-			continue
-		}
-
-		// First reachable endpoint wins.
-		return rawBytes, nil
+	// The hashers of a factory keep a state, so the endpoints, which are read
+	// at the same time, do not share one.
+	collectorFactory, err := NewCollectorFactory(integ)
+	if err != nil {
+		return nil, fmt.Errorf("collector factory: %w", err)
 	}
 
-	if len(connectionErrors) > 0 {
-		return nil, errors.Join(connectionErrors...)
+	stor, cleanup, err := ref.open(ctx, endpoint)
+	if err != nil {
+		return nil, fmt.Errorf("%s: connect: %w", endpoint.name, err)
 	}
 
-	return nil, nil
+	// The collector knows of no context: the end of it closes the connection
+	// the collector waits on.
+	stop := context.AfterFunc(ctx, cleanup)
+
+	defer func() {
+		if stop() {
+			cleanup()
+		}
+	}()
+
+	collector, err := collectorFactory.NewRemoteStorage(stor, ref.prefix, "", ref.timeout,
+		storageTarantool)
+	if err != nil {
+		return nil, fmt.Errorf("%s: create collector: %w", endpoint.name, err)
+	}
+
+	config, err := CollectDataBytes(ctx, collector)
+	if err != nil {
+		return nil, fmt.Errorf("%s: collect: %w", endpoint.name, err)
+	}
+
+	return config, nil
 }
 
 // ConfigStorage is the config storage a cluster config file points to,

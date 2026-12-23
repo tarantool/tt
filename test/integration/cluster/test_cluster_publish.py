@@ -515,6 +515,40 @@ def test_cluster_publish_app_to_the_leader_of_its_storage(tt_cmd, tmp_path, tcs_
         assert f"tcp://127.0.0.1:{port}: the instance is read-only" in out
 
 
+def test_cluster_publish_app_past_a_frozen_endpoint(tt_cmd, tmp_path, tcs_cluster):
+    """An instance of the storage of an application that hangs holds up
+    neither the publication nor a command that reads the cluster config, even
+    when it is the first endpoint."""
+    leader, replicas, processes = tcs_cluster
+    app_name = "test_simple_app"
+    copy_app(tmp_path, app_name)
+    app_path = tmp_path / app_name
+    src = tmp_path / "src.yaml"
+    stored = valid_cluster_cfg + storage_instance_cfg
+    src.write_text(stored)
+    timeout = 20
+    where = point_app_to_storage(app_path, "/frozen", [*replicas, leader], timeout=timeout)
+
+    processes[replicas[0]].send_signal(signal.SIGSTOP)
+
+    # The first publication finds the storage empty, the second one does not.
+    for _ in range(2):
+        started = time.monotonic()
+        rc, out = run_command_and_get_output(
+            [tt_cmd, "cluster", "publish", "--yes", app_name, str(src)],
+            cwd=app_path,
+        )
+        assert rc == 0, out
+        assert out.endswith(published_line(str(src), where))
+        assert time.monotonic() - started < timeout / 2
+
+    started = time.monotonic()
+    rc, out = run_command_and_get_output([tt_cmd, "cluster", "show", app_name], cwd=app_path)
+    assert rc == 0, out
+    assert yaml.safe_load(out)["groups"] == yaml.safe_load(stored)["groups"]
+    assert time.monotonic() - started < timeout / 2
+
+
 @pytest.mark.parametrize(
     "failure",
     [
