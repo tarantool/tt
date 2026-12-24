@@ -46,6 +46,7 @@ func clusterShow(t *testing.T, target string, flags ...string) error {
 //nolint:paralleltest // Sets the environment, the working directory and the flags.
 func TestClusterShowValidateBrokenTopology(t *testing.T) {
 	clearAmbientTTEnv(t)
+
 	_, project := lookupFixture(t)
 
 	writeFiles(t, project, map[string]string{
@@ -69,6 +70,7 @@ func TestClusterShowValidateBrokenTopology(t *testing.T) {
 //nolint:paralleltest // Sets the environment, the working directory and the flags.
 func TestClusterShowChecksTopology(t *testing.T) {
 	clearAmbientTTEnv(t)
+
 	_, project := lookupFixture(t)
 
 	writeFiles(t, project, map[string]string{
@@ -101,6 +103,7 @@ func TestClusterShowChecksTopology(t *testing.T) {
 //nolint:paralleltest // Sets the environment, the working directory and the flags.
 func TestClusterShowValidatePasses(t *testing.T) {
 	clearAmbientTTEnv(t)
+
 	_, project := lookupFixture(t)
 
 	writeFiles(t, project, map[string]string{
@@ -119,6 +122,7 @@ func TestClusterShowValidatePasses(t *testing.T) {
 //nolint:paralleltest // Sets the environment, the working directory and the flags.
 func TestClusterShowValidateIncompletePair(t *testing.T) {
 	clearAmbientTTEnv(t)
+
 	_, project := lookupFixture(t)
 
 	writeFiles(t, project, map[string]string{
@@ -143,6 +147,7 @@ func TestClusterShowValidateIgnoresRuntimeDirs(t *testing.T) {
 	}
 
 	clearAmbientTTEnv(t)
+
 	_, project := lookupFixture(t)
 
 	writeFiles(t, project, map[string]string{
