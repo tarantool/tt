@@ -782,6 +782,7 @@ def test_create_app_from_builtin_cartridge_template_not_interactive(tt_cmd, tmp_
     app_path = tmp_path / "app1"
     cluster_cookie = "cluster_cookie = 'secret-cluster-cookie'"
     check_file_contains(app_path / "init.lua", cluster_cookie)
+    check_file_contains(app_path / "app1-scm-1.rockspec", "'cartridge >= 2.8.3-1, < 3.0.0'")
 
 
 @pytest.mark.slow

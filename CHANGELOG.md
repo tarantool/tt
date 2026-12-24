@@ -17,6 +17,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   repository. The tags of the Go modules of tt 3, like `sdk/v3.0.0` and
   `sdk/build/v3.0.0`, were read as one more `v3.0.0`, so `tt search tt`
   listed 3.0.0 ten times and before the `v3.0.0` tag itself existed.
+- `tt create cartridge` keeps new applications compatible with Tarantool
+  1.10 and 2.10 by selecting Cartridge 2.x. Cartridge 3 requires Tarantool
+  2.11 or later in the 2.x series.
 
 ### Security
 
