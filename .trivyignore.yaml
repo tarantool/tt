@@ -18,6 +18,15 @@ vulnerabilities:
     statement: no fixed github.com/docker/docker; reached through cartridge-cli only
     expired_at: 2027-02-10
 
+  # The insecure registry check runs in the Docker daemon. The cartridge-cli
+  # dependency links only the Docker client and API types into tt.
+  - id: CVE-2026-92543
+    paths:
+      - go.mod
+      - tt
+    statement: tt does not link the affected Docker daemon registry code
+    expired_at: 2027-02-10
+
   # The etcd3 client of the integration tests needs protobuf 3.x, and no 3.20
   # release fixes these. The tests parse messages of a local etcd only and
   # protobuf is not shipped with tt.
