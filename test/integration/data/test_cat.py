@@ -342,20 +342,24 @@ def test_cat_vylog(tt_cmd, vinyl):
 # A script that writes the vinyl runs of a space of a primary index only: a
 # dump of its REPLACEs, then one of a DELETE and two UPSERTs of a key, which
 # squash into one, above it.
-VINYL_SCRIPT = """
-local fiber = require('fiber')
-box.cfg{log_level = 2, checkpoint_count = 10}
-local s = box.schema.space.create('kv', {id = 512, engine = 'vinyl'})
+#
+# The long string makes the first run much bigger than the second one, so that
+# the second dump schedules no compaction. A compaction that ends before the
+# snapshot does removes the run of the second dump at once, as no checkpoint
+# refers to it yet, and the test has nothing to read.
+VINYL_LONG = "c" * 1000
+VINYL_SCRIPT = f"""
+box.cfg{{log_level = 2, checkpoint_count = 10}}
+local s = box.schema.space.create('kv', {{id = 512, engine = 'vinyl'}})
 s:create_index('pk')
-s:replace{1, 'a'}
-s:replace{2, 'b', 0}
+s:replace{{1, 'a'}}
+s:replace{{2, 'b', 0}}
+s:replace{{3, '{VINYL_LONG}'}}
 box.snapshot()
-s:delete{1}
-s:upsert({2, 'b', 0}, {{'+', 3, 1}})
-s:upsert({2, 'b', 0}, {{'+', 3, 10}})
+s:delete{{1}}
+s:upsert({{2, 'b', 0}}, {{{{'+', 3, 1}}}})
+s:upsert({{2, 'b', 0}}, {{{{'+', 3, 10}}}})
 box.snapshot()
--- Let the compaction the dump schedules end before the exit.
-while box.stat.vinyl().scheduler.tasks_inprogress > 0 do fiber.sleep(0.01) end
 os.exit(0)
 """
 
@@ -368,7 +372,7 @@ def vinyl(request, tmp_path_factory, update_testdata) -> Path:
 
 def test_cat_vinyl_runs(tt_cmd, vinyl):
     runs = sorted((vinyl / "512" / "0").glob("*.run"), key=lambda p: int(p.stem))
-    assert len(runs) >= 2
+    assert len(runs) == 2, "a run of a compaction, or a run is missing"
 
     # A directory gives its runs with -r, after the journals.
     records = cat_json(tt_cmd, "-r", vinyl)
@@ -381,6 +385,7 @@ def test_cat_vinyl_runs(tt_cmd, vinyl):
     assert [(r["HEADER"]["type"], r["BODY"]["tuple"]) for r in first] == [
         ("REPLACE", [1, "a"]),
         ("REPLACE", [2, "b", 0]),
+        ("REPLACE", [3, VINYL_LONG]),
     ]
     assert all(r["BODY"]["index_id"] == 0 for r in first)
 
@@ -417,6 +422,7 @@ def test_cat_vinyl_runs_lua(tt_cmd, vinyl, tmp_path):
     assert stdout.splitlines() == [
         "box.space[512]:replace({1, 'a'})",
         "box.space[512]:replace({2, 'b', 0})",
+        f"box.space[512]:replace({{3, '{VINYL_LONG}'}})",
         "box.space[512]:delete({1})",
         "box.space[512]:upsert({2, 'b', 0}, {{'+', 3, 1}})",
         "box.space[512]:upsert({2, 'b', 0}, {{'+', 3, 10}})",
@@ -440,4 +446,4 @@ def test_cat_vinyl_runs_lua(tt_cmd, vinyl, tmp_path):
         text=True,
         check=True,
     )
-    assert yaml.safe_load(replay.stdout) == [[2, "b", 11]]
+    assert yaml.safe_load(replay.stdout) == [[2, "b", 11], [3, VINYL_LONG]]

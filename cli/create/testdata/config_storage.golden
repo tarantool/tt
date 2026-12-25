@@ -15,6 +15,8 @@ credentials:
             - config.storage.keepalive
             - config.storage.txn
             - config.storage.info
+            # Lets tt find the leader when it is given the URI of a replica.
+            - box.info
         # Not necessary since tarantool 3.5.0, 3.4.1, 3.3.3, 3.2.2.
         - permissions: [read, write]
           spaces: [config_storage, config_storage_meta]

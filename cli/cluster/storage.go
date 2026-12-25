@@ -32,7 +32,12 @@ var (
 // config file that cannot be read as one.
 var ErrConfigFile = errors.New("cannot read the cluster config file")
 
-const defaultEtcdTimeout = 3 * time.Second
+const (
+	defaultEtcdTimeout = 3 * time.Second
+	// tcsReadDelay is how long an endpoint of a Tarantool config storage may
+	// be silent before the next one is asked as well.
+	tcsReadDelay = 300 * time.Millisecond
+)
 
 // storageKeys are the sections of a cluster config that point to the config
 // storage the rest of the cluster config is kept in.
@@ -297,6 +302,41 @@ func (ref storageRef) open(ctx context.Context, endpoint storageEndpoint) (
 	return sdkcluster.NewTCSStorage(ctx, endpoint.config)
 }
 
+// openForPublish connects to the storage to publish into it, and returns the
+// timeout to bound a request with and the endpoints it serves from. An
+// instance of a Tarantool config storage takes writes only while it is the
+// leader, so all the endpoints of one make a single storage, which finds the
+// leader itself and bounds the search: a request to it has no timeout.
+func (ref storageRef) openForPublish(ctx context.Context) (
+	storage.Storage, gsconnect.CleanupFunc, time.Duration, []string, error,
+) {
+	configs := make([]gsconnect.Config, 0, len(ref.endpoints))
+	names := make([]string, 0, len(ref.endpoints))
+
+	for _, endpoint := range ref.endpoints {
+		configs = append(configs, endpoint.config)
+		names = append(names, endpoint.config.Endpoints...)
+	}
+
+	if ref.kind == storageEtcd {
+		stor, cleanup, err := ref.open(ctx, ref.endpoints[0])
+
+		return stor, cleanup, ref.timeout, names, err
+	}
+
+	// No endpoint can be tried: ref.errs say why.
+	if len(configs) == 0 {
+		return nil, nil, 0, nil, errors.Join(ref.errs...)
+	}
+
+	stor, cleanup, err := sdkcluster.NewTCSLeaderStorage(ctx, configs)
+	if err != nil {
+		return nil, nil, 0, nil, errors.Join(append(slices.Clone(ref.errs), err)...)
+	}
+
+	return stor, cleanup, 0, names, nil
+}
+
 // readStorageRef returns the config storage cfg points to: etcd when
 // config.etcd has endpoints, and a Tarantool config storage when
 // config.storage has them. found is false when neither has.
@@ -339,7 +379,7 @@ func readStorageFromConfig(
 		return result, cleanup, nil
 	}
 
-	tcsResult, err := readTcs(ctx, ref, collectorFactory)
+	tcsResult, err := readTcs(ctx, ref, integ)
 	if err != nil {
 		return nil, nil, ref.unreadable(err)
 	}
@@ -688,60 +728,65 @@ func tcsEndpoint(idx int, rawEp any, timeout time.Duration) (storageEndpoint, er
 	}, nil
 }
 
-// readTcs connects to the first reachable endpoint of the TCS ref names, and
-// returns the YAML of the cluster config there, its keys merged by
-// CollectDataBytes, which parses them.
-//
-// Per TCS semantics: stop on first successful connect, aggregate errors only if
-// all endpoints fail.
-func readTcs(
-	ctx context.Context,
-	ref storageRef,
-	collectorFactory sdkcluster.Factory,
+// readTcs returns the YAML of the cluster config the TCS ref names keeps, its
+// keys merged by CollectDataBytes, which parses them. Every instance of a TCS
+// serves reads, and serves the latest data only, so the first endpoint that
+// answers is enough; the next one is tried when an endpoint fails or is silent
+// for tcsReadDelay. The errors are told only when no endpoint gives a config.
+func readTcs(ctx context.Context, ref storageRef, integ integrity.IntegrityCtx) ([]byte, error) {
+	config, errs := staggered(ctx, len(ref.endpoints), tcsReadDelay,
+		func(ctx context.Context, idx int) ([]byte, error) {
+			return readTcsEndpoint(ctx, ref, ref.endpoints[idx], integ)
+		},
+		// The storage is empty, whichever endpoint says it.
+		func(err error) bool { return errors.Is(err, sdkcluster.ErrNoConfiguration) })
+
+	if len(errs) > 0 || config == nil {
+		return nil, errors.Join(append(slices.Clone(ref.errs), errs...)...)
+	}
+
+	return config, nil
+}
+
+// readTcsEndpoint returns the YAML of the cluster config endpoint, one of the
+// TCS ref names, serves.
+func readTcsEndpoint(ctx context.Context, ref storageRef, endpoint storageEndpoint,
+	integ integrity.IntegrityCtx,
 ) ([]byte, error) {
-	connectionErrors := slices.Clone(ref.errs)
-
-	for _, endpoint := range ref.endpoints {
-		stor, gsCleanup, err := ref.open(ctx, endpoint)
-		if err != nil {
-			connectionErrors = append(connectionErrors,
-				fmt.Errorf("%s: connect: %w", endpoint.name, err))
-
-			continue
-		}
-		defer gsCleanup()
-
-		tcsCollector, err := collectorFactory.NewRemoteStorage(
-			stor,
-			ref.prefix,
-			"",
-			ref.timeout,
-			storageTarantool,
-		)
-		if err != nil {
-			connectionErrors = append(connectionErrors,
-				fmt.Errorf("%s: create collector: %w", endpoint.name, err))
-
-			continue
-		}
-
-		rawBytes, err := CollectDataBytes(ctx, tcsCollector)
-		if err != nil {
-			connectionErrors = append(connectionErrors,
-				fmt.Errorf("%s: collect: %w", endpoint.name, err))
-
-			continue
-		}
-
-		// First reachable endpoint wins.
-		return rawBytes, nil
+	// The hashers of a factory keep a state, so the endpoints, which are read
+	// at the same time, do not share one.
+	collectorFactory, err := NewCollectorFactory(integ)
+	if err != nil {
+		return nil, fmt.Errorf("collector factory: %w", err)
 	}
 
-	if len(connectionErrors) > 0 {
-		return nil, errors.Join(connectionErrors...)
+	stor, cleanup, err := ref.open(ctx, endpoint)
+	if err != nil {
+		return nil, fmt.Errorf("%s: connect: %w", endpoint.name, err)
 	}
 
-	return nil, nil
+	// The collector knows of no context: the end of it closes the connection
+	// the collector waits on.
+	stop := context.AfterFunc(ctx, cleanup)
+
+	defer func() {
+		if stop() {
+			cleanup()
+		}
+	}()
+
+	collector, err := collectorFactory.NewRemoteStorage(stor, ref.prefix, "", ref.timeout,
+		storageTarantool)
+	if err != nil {
+		return nil, fmt.Errorf("%s: create collector: %w", endpoint.name, err)
+	}
+
+	config, err := CollectDataBytes(ctx, collector)
+	if err != nil {
+		return nil, fmt.Errorf("%s: collect: %w", endpoint.name, err)
+	}
+
+	return config, nil
 }
 
 // ConfigStorage is the config storage a cluster config file points to,
@@ -755,8 +800,8 @@ type ConfigStorage struct {
 	// reference to the storage: they are in the topology whatever the
 	// storage holds, as the file wins over the storage.
 	FileInstances []string
-	// Where names the storage for a message (DescribeStorage), with the
-	// endpoint connected to and the reference of the file it comes from,
+	// Where names the storage for a message (DescribeStorage), with its
+	// endpoints and the reference of the file it comes from,
 	// such as `etcd http://127.0.0.1:2379, prefix "/tt" (config.etcd of
 	// /path/config.yaml)`.
 	Where string
@@ -773,8 +818,8 @@ func (s *ConfigStorage) Close() {
 // file at path points to with config.etcd or config.storage, as tarantool
 // reads them from the file and the TT_ environment: its endpoints, prefix,
 // credentials and TLS settings. It returns false when the file points to no
-// storage. A Tarantool config storage is served by the first of its
-// endpoints that can be connected to.
+// storage. A Tarantool config storage is served by its leader, whichever of
+// the endpoints it is at the moment of a request.
 //
 // The collector and the publisher come from collectors and publishers, as
 // for a storage given by its URI. A file that names a storage without
@@ -813,42 +858,31 @@ func OpenConfigStorage(ctx context.Context, path string,
 		return nil, false, fmt.Errorf("cannot read the topology of %s: %w", path, err)
 	}
 
-	connectionErrors := slices.Clone(ref.errs)
-
-	for _, endpoint := range ref.endpoints {
-		stor, cleanup, err := ref.open(ctx, endpoint)
-		if err != nil {
-			connectionErrors = append(connectionErrors, fmt.Errorf("unable to connect to "+
-				"the %s of %s: %w", key, path, err))
-
-			continue
-		}
-
-		publisher, err := publishers.NewRemoteStorage(stor, ref.prefix, "", ref.timeout,
-			ref.kind)
-		if err != nil {
-			cleanup()
-
-			return nil, false, fmt.Errorf("failed to create %s publisher: %w", ref.kind, err)
-		}
-
-		collector, err := collectors.NewRemoteStorage(stor, ref.prefix, "", ref.timeout,
-			ref.kind)
-		if err != nil {
-			cleanup()
-
-			return nil, false, fmt.Errorf("failed to create %s collector: %w", ref.kind, err)
-		}
-
-		return &ConfigStorage{
-			Collector:     collector,
-			Publisher:     publisher,
-			FileInstances: fileInstances,
-			Where: fmt.Sprintf("%s (%s of %s)", DescribeStorage(ref.kind,
-				endpoint.config.Endpoints, ref.prefix, ""), key, path),
-			cleanup: cleanup,
-		}, true, nil
+	stor, cleanup, timeout, endpoints, err := ref.openForPublish(ctx)
+	if err != nil {
+		return nil, false, fmt.Errorf("unable to connect to the %s of %s: %w", key, path, err)
 	}
 
-	return nil, false, errors.Join(connectionErrors...)
+	publisher, err := publishers.NewRemoteStorage(stor, ref.prefix, "", timeout, ref.kind)
+	if err != nil {
+		cleanup()
+
+		return nil, false, fmt.Errorf("failed to create %s publisher: %w", ref.kind, err)
+	}
+
+	collector, err := collectors.NewRemoteStorage(stor, ref.prefix, "", timeout, ref.kind)
+	if err != nil {
+		cleanup()
+
+		return nil, false, fmt.Errorf("failed to create %s collector: %w", ref.kind, err)
+	}
+
+	return &ConfigStorage{
+		Collector:     collector,
+		Publisher:     publisher,
+		FileInstances: fileInstances,
+		Where: fmt.Sprintf("%s (%s of %s)", DescribeStorage(ref.kind, endpoints, ref.prefix, ""),
+			key, path),
+		cleanup: cleanup,
+	}, true, nil
 }

@@ -1,14 +1,23 @@
 import os
+import pty
+import re
 import shutil
+import signal
 import subprocess
+import time
 
 import pytest
+import tarantool
+import yaml
 
 from utils import (
     cluster_config_file,
     env_with,
+    find_ports,
+    is_tarantool_ee,
     run_command_and_get_output,
     run_command_with_tty,
+    wait_event,
 )
 
 
@@ -377,6 +386,266 @@ def test_cluster_publish_app_to_its_storage(tt_cmd, tmp_path, etcd):
     assert rc == 1
     assert '"storage" from ' in out
     assert conn.get("/myapp/config/all")[0].decode() == published
+
+
+@pytest.fixture
+def tcs_cluster(tmp_path):
+    """Run a Tarantool config storage of three instances and return the port
+    of its leader, the ports of its replicas and the processes by port."""
+    if not is_tarantool_ee():
+        pytest.skip("Tarantool Enterprise required")
+
+    names = ["instance-001", "instance-002", "instance-003"]
+    ports = dict(zip(names, find_ports(len(names), 4410)))
+    work_dir = tmp_path / "tcs"
+    work_dir.mkdir()
+
+    with open(os.path.join(os.path.dirname(__file__), "test_tcs_app", "config.yaml")) as f:
+        config = yaml.safe_load(f)
+    # client has the rights tt needs to publish and no others, and operator has
+    # the right to look for the leader through a replica as well.
+    spaces = {"permissions": ["read", "write"], "spaces": ["config_storage", "config_storage_meta"]}
+    for user, functions in [
+        ("client", ["config.storage.txn"]),
+        ("operator", ["config.storage.txn", "box.info"]),
+    ]:
+        config["credentials"]["users"][user] = {
+            "password": "secret",
+            "privileges": [{"permissions": ["execute"], "lua_call": functions}, spaces],
+        }
+    config["groups"]["group-001"]["replicasets"]["replicaset-001"]["instances"] = {
+        name: {"iproto": {"listen": [{"uri": f"127.0.0.1:{port}"}]}} for name, port in ports.items()
+    }
+    (work_dir / "config.yaml").write_text(yaml.safe_dump(config))
+
+    def is_read_only(port):
+        """Return whether the instance is read-only, or None if it is not a
+        part of the config storage yet."""
+        try:
+            conn = tarantool.connect("127.0.0.1", port, user="client", password="secret")
+        except tarantool.Error:
+            return None
+        try:
+            conn.call("config.storage.txn", {"on_success": [["get", "/"]]})
+            conn.call("config.storage.txn", {"on_success": [["delete", "/tt-test-probe"]]})
+        except tarantool.Error as err:
+            return True if "read-only" in str(err) else None
+        finally:
+            conn.close()
+        return False
+
+    states = {}
+
+    def is_ready():
+        states.update({port: is_read_only(port) for port in ports.values()})
+        return sorted(map(str, states.values())) == ["False", "True", "True"]
+
+    processes = {}
+    try:
+        for name, port in ports.items():
+            with open(work_dir / f"{name}.log", "w") as log:
+                processes[port] = subprocess.Popen(
+                    ["tarantool", "--name", name, "--config", "config.yaml"],
+                    cwd=work_dir,
+                    stdin=subprocess.DEVNULL,
+                    stdout=log,
+                    stderr=log,
+                )
+
+        assert wait_event(60, is_ready), f"the config storage did not start: {states}"
+        leader = next(port for port, read_only in states.items() if not read_only)
+
+        yield leader, [port for port in states if port != leader], processes
+    finally:
+        for process in processes.values():
+            process.kill()
+        for process in processes.values():
+            process.wait()
+
+
+def point_app_to_storage(app_path, prefix, ports, timeout):
+    """Point config.yaml of the project in app_path to the Tarantool config
+    storage at ports, and return how tt cluster publish names the storage."""
+    endpoints = [
+        {"uri": f"127.0.0.1:{port}", "login": "client", "password": "secret"} for port in ports
+    ]
+    storage = {"prefix": prefix, "timeout": timeout, "endpoints": endpoints}
+    config = app_path / cluster_config_file
+    config.write_text(yaml.safe_dump({"config": {"storage": storage}}))
+
+    uris = ",".join(f"tcp://127.0.0.1:{port}" for port in ports)
+    return (
+        f'Tarantool config storage {uris}, prefix "{prefix}" '
+        f"(config.storage of {config_file(config)})"
+    )
+
+
+def stored_config(tt_cmd, port, prefix):
+    """Return the cluster config the config storage at port keeps under
+    prefix."""
+    rc, out = run_command_and_get_output(
+        [tt_cmd, "cluster", "show", f"http://client:secret@127.0.0.1:{port}{prefix}"],
+    )
+    assert rc == 0, out
+    return yaml.safe_load(out)
+
+
+def test_cluster_publish_app_to_the_leader_of_its_storage(tt_cmd, tmp_path, tcs_cluster):
+    """A config published into the pair of an application whose config.yaml
+    points to a Tarantool config storage goes to the leader of the storage,
+    wherever it stands among the endpoints; with no leader among them the
+    error names every endpoint."""
+    leader, replicas, _ = tcs_cluster
+    app_name = "test_simple_app"
+    copy_app(tmp_path, app_name)
+    app_path = tmp_path / app_name
+    src = tmp_path / "src.yaml"
+    stored = valid_cluster_cfg + storage_instance_cfg
+    src.write_text(stored)
+    publish_cmd = [tt_cmd, "cluster", "publish", "--yes", app_name, str(src)]
+
+    for prefix, ports in [
+        ("/leader-first", [leader, *replicas]),
+        ("/leader-last", [*replicas, leader]),
+    ]:
+        where = point_app_to_storage(app_path, prefix, ports, timeout=5)
+        rc, out = run_command_and_get_output(publish_cmd, cwd=app_path)
+        assert rc == 0, out
+        assert published_line(str(src), where) == out
+        assert stored_config(tt_cmd, leader, prefix) == yaml.safe_load(stored)
+
+    point_app_to_storage(app_path, "/no-leader", replicas, timeout=5)
+    rc, out = run_command_and_get_output(publish_cmd, cwd=app_path)
+    assert rc == 1
+    assert "no leader of the config storage among the endpoints" in out
+    for port in replicas:
+        assert f"tcp://127.0.0.1:{port}: the instance is read-only" in out
+
+
+def test_cluster_writes_through_a_replica(tt_cmd, tmp_path, tcs_cluster):
+    """The commands that write to a config storage by the URI of a replica
+    find its leader and write there. Without the right to call box.info they
+    fail and say what to do."""
+    leader, replicas, _ = tcs_cluster
+    src = tmp_path / "src.yaml"
+    src.write_text(valid_cluster_cfg + storage_instance_cfg)
+    host = f"127.0.0.1:{replicas[0]}"
+    uri = f"http://operator:secret@{host}/replica"
+    worker = f"{uri}/host/worker"
+
+    def run(*args):
+        rc, out = run_command_and_get_output([tt_cmd, "cluster", *args], cwd=tmp_path)
+        assert rc == 0, out
+        return out
+
+    run("publish", "--yes", uri, str(src))
+    assert stored_config(tt_cmd, leader, "/replica") == yaml.safe_load(src.read_text())
+
+    run("replicaset", "roles", "add", "-f", "-G", uri, "my.role")
+    assert stored_config(tt_cmd, leader, "/replica")["roles"] == ["my.role"]
+    run("replicaset", "roles", "remove", "-f", "-G", uri, "my.role")
+    assert not stored_config(tt_cmd, leader, "/replica").get("roles")
+
+    out = run("failover", "switch", uri, "master")
+    task = re.search(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", out).group()
+    assert "new_master: master" in run("failover", "switch-status", uri, task)
+
+    run("worker", "publish", worker, str(src))
+    assert yaml.safe_load(run("worker", "show", worker)) == yaml.safe_load(src.read_text())
+    run("worker", "delete", worker)
+
+    rc, out = run_command_and_get_output(
+        [tt_cmd, "cluster", "publish", "--yes", uri.replace("operator", "client"), str(src)],
+        cwd=tmp_path,
+    )
+    assert rc == 1
+    assert "Can't modify data on a read-only instance" in out
+    assert "give the URI of the leader, or let the user call box.info on this instance" in out
+
+
+def test_cluster_publish_app_past_a_frozen_endpoint(tt_cmd, tmp_path, tcs_cluster):
+    """An instance of the storage of an application that hangs holds up
+    neither the publication nor a command that reads the cluster config, even
+    when it is the first endpoint."""
+    leader, replicas, processes = tcs_cluster
+    app_name = "test_simple_app"
+    copy_app(tmp_path, app_name)
+    app_path = tmp_path / app_name
+    src = tmp_path / "src.yaml"
+    stored = valid_cluster_cfg + storage_instance_cfg
+    src.write_text(stored)
+    timeout = 20
+    where = point_app_to_storage(app_path, "/frozen", [*replicas, leader], timeout=timeout)
+
+    processes[replicas[0]].send_signal(signal.SIGSTOP)
+
+    # The first publication finds the storage empty, the second one does not.
+    for _ in range(2):
+        started = time.monotonic()
+        rc, out = run_command_and_get_output(
+            [tt_cmd, "cluster", "publish", "--yes", app_name, str(src)],
+            cwd=app_path,
+        )
+        assert rc == 0, out
+        assert out.endswith(published_line(str(src), where))
+        assert time.monotonic() - started < timeout / 2
+
+    started = time.monotonic()
+    rc, out = run_command_and_get_output([tt_cmd, "cluster", "show", app_name], cwd=app_path)
+    assert rc == 0, out
+    assert yaml.safe_load(out)["groups"] == yaml.safe_load(stored)["groups"]
+    assert time.monotonic() - started < timeout / 2
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        pytest.param(signal.SIGKILL, id="killed"),
+        pytest.param(signal.SIGSTOP, id="frozen"),
+    ],
+)
+def test_cluster_publish_app_when_the_leader_changes(tt_cmd, tmp_path, tcs_cluster, failure):
+    """The leader of the storage of an application is lost while tt cluster
+    publish waits for the confirmation: the config goes to the instance that
+    is elected instead."""
+    leader, replicas, processes = tcs_cluster
+    app_name = "test_simple_app"
+    copy_app(tmp_path, app_name)
+    app_path = tmp_path / app_name
+    src = tmp_path / "src.yaml"
+    stored = valid_cluster_cfg + storage_instance_cfg
+    src.write_text(stored)
+    where = point_app_to_storage(app_path, "/failover", [leader, *replicas], timeout=2)
+
+    master, slave = pty.openpty()
+    try:
+        with subprocess.Popen(
+            [tt_cmd, "cluster", "publish", app_name, str(src)],
+            cwd=app_path,
+            stdin=slave,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+        ) as publish:
+            out = b""
+            while b"[y/n]" not in out:
+                chunk = os.read(publish.stdout.fileno(), 4096)
+                assert chunk, f"tt has not asked for a confirmation: {out.decode()}"
+                out += chunk
+
+            processes[leader].send_signal(failure)
+            # tt writes to a leader it found a moment ago, 0.1 seconds, without
+            # looking for it again. A user takes longer to answer.
+            time.sleep(1)
+            os.write(master, b"y\n")
+            out = publish.communicate(timeout=60)[0].decode()
+    finally:
+        os.close(slave)
+        os.close(master)
+
+    assert publish.returncode == 0, out
+    assert published_line(str(src), where) in out
+    for port in replicas:
+        assert stored_config(tt_cmd, port, "/failover") == yaml.safe_load(stored)
 
 
 def test_cluster_publish_keeps_the_description(tt_cmd, tmp_path):

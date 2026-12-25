@@ -56,6 +56,14 @@ func startTcs(t *testing.T) *tcs_helper.TCS {
 
 	tcs := tcs_helper.StartTesting(t, 3301)
 
+	// The instance accepts connections before the config.storage role defines
+	// its functions.
+	require.Eventually(t, func() bool {
+		_, err := tcs.Get(t.Context(), "/ready")
+
+		return err == nil || errors.Is(err, tcs_helper.ErrNoValue)
+	}, 10*time.Second, 10*time.Millisecond, "config.storage did not start")
+
 	return &tcs
 }
 

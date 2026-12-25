@@ -21,6 +21,24 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   config, such as a misspelled `group:` key, before it checks the instances
   of the application against the topology. A pair without a `config.yaml`
   that its instances need is reported as an incomplete pair.
+- `tt cluster publish <APP>` writes to the leader of the Tarantool config
+  storage the `config.yaml` of the application points to, instead of failing
+  when the first endpoint of `config.storage` is a replica. It asks the
+  endpoints before a write and takes the writable one with the quorum and the
+  latest election term, as soon as a majority has answered: an instance that
+  hangs is not waited for. If the leader changes, it waits for the new one for
+  up to 15 seconds and writes there. `NewTCSLeaderStorage` of `sdk/cluster`
+  does it for a module.
+- `tt cluster publish` replaces a whole configuration in a Tarantool config
+  storage in one transaction, as tt 2 does. A failure between the removal of
+  the old configuration and the write of the new one left the storage empty.
+- The commands that read the cluster config of an application from a Tarantool
+  config storage, such as `tt instance start` and `tt cluster show`, do not
+  wait for an endpoint that hangs: they ask the next one after 0.3 seconds.
+- The `tt cluster` commands that write to a Tarantool config storage by a URI
+  accept the URI of a replica: they find the leader through it and write there.
+  The user needs the right to call `box.info`, which the `config_storage`
+  template of `tt create` grants now.
 
 ## [3.0.0] - 2026-12-14
 
