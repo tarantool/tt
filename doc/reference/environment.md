@@ -58,33 +58,35 @@ and a `cargo` build `CARGO_TARGET_DIR`, `_build/cargo/`, unless
 | `XDG_CACHE_HOME` | `tt wasm` caches what it downloads in `tt/wasm/` of it, `~/.cache/tt/wasm` by default; `~/Library/Caches/tt/wasm` on macOS. `tt emmylua` keeps the programs it runs outside a project, and their configuration, in `tt/emmylua/` of it (see [Layout](layout.md#the-user-cache)) |
 
 The file of `TT_WASM_RELEASES` maps a version to its release: the native
-module of each platform, checked against its sha256, and the SDK archive the
-rockspec of the `wasm` rock points at. An asset is downloaded from
+module of each platform with its SHA-256 checksum and the SDK archive the
+rockspec of the `wasm` rock points at. `tt wasm fetch` checks the SDK archive
+against `sdk_sha256`. An asset is downloaded from
 `<base_url>/v<version>/<asset>`; without `base_url`, from the releases of
 tarantool-wasm-rs on GitHub.
 
 ```json
 {
-  "0.1.0": {
-    "version": "0.1.0",
+  "0.2.0": {
+    "version": "0.2.0",
     "rock_revision": 1,
     "base_url": "https://mirror.example.com/tarantool-wasm",
-    "sdk_asset": "tarantool-wasm-0.1.0-sdk.tar.gz",
-    "sdk_md5": "f986e42dd8d430110c06e9fb2963209b",
+    "sdk_asset": "tarantool-wasm-0.2.0-sdk.tar.gz",
+    "sdk_md5": "c753175f055e4e51dde22f0db7f1a6fb",
+    "sdk_sha256": "774368fa9caeca161d745bde04913fbe8b2ebafa3e8e2b4585955cd1c8f76ecc",
     "platforms": [
       {
         "goos": "linux",
         "goarch": "amd64",
-        "asset": "tarantool-wasm-0.1.0-linux-x86_64.so",
-        "sha256": "65866215ce6424389381644ef65adc3906f896d46a03843f213baf16df758585",
+        "asset": "tarantool-wasm-0.2.0-linux-x86_64.so",
+        "sha256": "92d673abf706ed0efeb1c06090c18e97913de227e731c9cf0adb0209b438b77d",
         "rock_arch": "linux-x86_64",
         "module": "wasm.so"
       },
       {
         "goos": "darwin",
         "goarch": "arm64",
-        "asset": "tarantool-wasm-0.1.0-macos-arm64.dylib",
-        "sha256": "bf2960db7dfe3535f7b6facecd2b33c4dbd9479f90b691e1b964a2499ef5a38d",
+        "asset": "tarantool-wasm-0.2.0-macos-arm64.dylib",
+        "sha256": "2c6bde1acd2c952a43c539da97bb958ede27711ab8a2badf5445bc6d15f4fcc6",
         "rock_arch": "macosx-aarch64",
         "module": "wasm.dylib"
       }

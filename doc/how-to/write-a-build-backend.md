@@ -1183,8 +1183,8 @@ the file:
 ⨯ /home/me/myapp/_build/rock/default/lua/myapp/settings.json is not valid JSON
 ```
 
-The standard module `wasm` checks the `.wasm` files so
-(`modules/wasm/filecheck.go`). It has a check and commands, and no backend.
+The standard module `wasm` uses this hook to check `.wasm` files. The check
+lives in the [tt-wasm repository](https://github.com/mandesero/tt-wasm/blob/v0.2.0/filecheck.go).
 
 ## Test it
 
@@ -1356,7 +1356,7 @@ Tarantool CLI version 3.0.0, linux/amd64. commit: <unknown>
   coredump  (devel)  github.com/tarantool/tt/modules/coredump
   emmylua   (devel)  github.com/tarantool/tt/modules/emmylua
   template  (devel)  example.com/tt-template
-  wasm      (devel)  github.com/tarantool/tt/modules/wasm
+  wasm      v0.2.0   github.com/mandesero/tt-wasm
 ```
 
 `[core]` may name a commit instead, `tt = "<commit>"`. The distribution
