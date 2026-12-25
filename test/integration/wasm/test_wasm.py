@@ -3,7 +3,7 @@
 TT_WASM_RELEASES replaces the releases tt knows with a table whose assets a
 loopback server serves: the native module is a few bytes nothing loads, which is
 enough to follow it from the download, through the rock, into the rocks tree a
-build lays out. tarawasm is left out (--no-tarawasm): installing it takes PyPI.
+build lays out.
 """
 
 import functools
@@ -24,9 +24,7 @@ from utils import LoopbackHTTPServer, sha256_of, write_rock_index
 
 MODULE = b"\x7fELF not a module: tt packs and installs it, and nothing loads it\n"
 
-# The builds of the release, as goos, goarch, rock arch and module: the two
-# tt knows and linux/arm64, which tarantool-wasm has no build for, so that the
-# tests run on an arm64 runner too.
+# The mock release covers every platform in the public rock index.
 PLATFORMS = [
     ("linux", "amd64", "linux-x86_64", "wasm.so"),
     ("linux", "arm64", "linux-aarch64", "wasm.so"),
@@ -58,22 +56,29 @@ def serve(handler) -> tuple[LoopbackHTTPServer, str]:
 
 
 @pytest.fixture()
-def assets(tmp_path):
-    """A loopback server of the directory its URL serves."""
+def asset_server(tmp_path):
+    """A loopback server and the directory its URL serves."""
     root = tmp_path / "assets"
     root.mkdir()
     server, url = serve(functools.partial(QuietHandler, directory=str(root)))
-    yield root, url
+    yield root, url, server
     server.shutdown()
+    server.server_close()
+
+
+@pytest.fixture()
+def assets(asset_server):
+    root, url, _ = asset_server
+    return root, url
 
 
 def write_release(path: Path, url: str, assets: Path, sha256: str | None = None) -> None:
-    """Write a release table of 0.1.0 whose builds the assets server serves."""
-    version = assets / "v0.1.0"
+    """Write a release table of 0.2.0 whose builds the assets server serves."""
+    version = assets / "v0.2.0"
     version.mkdir(parents=True, exist_ok=True)
     builds = []
     for goos, goarch, arch, module in PLATFORMS:
-        asset = f"tarantool-wasm-0.1.0-{arch}-{module}"
+        asset = f"tarantool-wasm-0.2.0-{arch}-{module}"
         (version / asset).write_bytes(MODULE)
         builds.append(
             {
@@ -88,10 +93,10 @@ def write_release(path: Path, url: str, assets: Path, sha256: str | None = None)
     path.write_text(
         json.dumps(
             {
-                "0.1.0": {
-                    "version": "0.1.0",
+                "0.2.0": {
+                    "version": "0.2.0",
                     "rock_revision": 1,
-                    "sdk_asset": "tarantool-wasm-0.1.0-sdk.tar.gz",
+                    "sdk_asset": "tarantool-wasm-0.2.0-sdk.tar.gz",
                     "sdk_md5": "0" * 32,
                     "base_url": url,
                     "platforms": builds,
@@ -119,7 +124,7 @@ def env(tmp_path, assets):
     }
 
 
-def tt(tt_cmd, cwd: Path, *args: str, env: dict) -> subprocess.CompletedProcess:
+def tt(tt_cmd, cwd: Path, *args: str, env: dict | None = None) -> subprocess.CompletedProcess:
     return subprocess.run(
         [str(tt_cmd), *args],
         cwd=cwd,
@@ -144,23 +149,31 @@ def installed_module(project: Path) -> bytes:
     return (project / ".rocks" / "lib" / "tarantool" / module).read_bytes()
 
 
+def locked_wasm(project: Path) -> dict:
+    with (project / "app.manifest.lock").open("rb") as handle:
+        lock = tomllib.load(handle)
+    return next(
+        dep for dep in lock["lock"]["products"]["default"]["dependencies"] if dep["name"] == "wasm"
+    )
+
+
 def test_prepare_packs_a_local_build_and_a_build_installs_it(tt_cmd, tmp_path, project, env):
     arch = host_platform()[2]
     module = tmp_path / "libtarantool_wasm_rs.so"
     module.write_bytes(MODULE)
 
-    result = tt(tt_cmd, project, "wasm", "prepare", "--no-tarawasm", "--from", module, env=env)
+    result = tt(tt_cmd, project, "wasm", "prepare", "--from", module, env=env)
 
     assert result.returncode == 0, result.stderr
-    assert f"prepared for tarantool-wasm 0.1.0 ({arch})" in result.stdout
-    assert (project / ".tarantool" / "registry" / f"wasm-0.1.0-1.{arch}.rock").is_file()
+    assert f"prepared for tarantool-wasm 0.2.0 ({arch})" in result.stdout
+    assert (project / ".tarantool" / "registry" / f"wasm-0.2.0-1.{arch}.rock").is_file()
     assert (
-        'wasm = { version = "0.1.0", registry = ".tarantool/registry" }'
+        'wasm = { version = "0.2.0", registry = ".tarantool/registry" }'
         in (project / "app.manifest.toml").read_text()
     )
     lock = (project / "app.manifest.lock").read_text()
     assert "name = 'wasm'" in lock
-    assert "version = '0.1.0-1'" in lock
+    assert "version = '0.2.0-1'" in lock
 
     build = tt(tt_cmd, project, "package", "build", env=env)
 
@@ -169,7 +182,7 @@ def test_prepare_packs_a_local_build_and_a_build_installs_it(tt_cmd, tmp_path, p
 
     status = tt(tt_cmd, project, "wasm", "status", env=env)
     assert status.returncode == 0, status.stdout + status.stderr
-    assert f"rock:       .tarantool/registry/wasm-0.1.0-1.{arch}.rock" in status.stdout
+    assert "wasm:       0.2.0 from .tarantool/registry" in status.stdout
     assert "ready" in status.stdout
 
 
@@ -197,7 +210,6 @@ def test_prepare_from_refuses_an_unknown_release(tt_cmd, tmp_path, project, env)
         project,
         "wasm",
         "prepare",
-        "--no-tarawasm",
         "--from",
         module,
         "--version",
@@ -206,7 +218,7 @@ def test_prepare_from_refuses_an_unknown_release(tt_cmd, tmp_path, project, env)
     )
 
     assert result.returncode != 0
-    assert "unknown release: tarantool-wasm 9.9.9; known: 0.1.0" in result.stderr
+    assert "unknown release: tarantool-wasm 9.9.9; known: 0.2.0" in result.stderr
     assert (project / "app.manifest.toml").read_text() == before
 
 
@@ -231,7 +243,7 @@ def test_status_of_an_unprepared_project_fails(tt_cmd, project, env):
     result = tt(tt_cmd, project, "wasm", "status", env=env)
 
     assert result.returncode != 0
-    assert "the package declares no exact wasm version" in result.stderr
+    assert "the package declares no wasm runtime" in result.stderr
 
 
 class Redirect(http.server.BaseHTTPRequestHandler):
@@ -251,7 +263,7 @@ class Redirect(http.server.BaseHTTPRequestHandler):
 def test_rocks_of_a_release_serve_every_machine(tt_cmd, tmp_path, project, env):
     """tt wasm rock packs the rock of every build; a project declares the wasm
     rock from where they are served, through a redirect, and builds."""
-    rocks = tmp_path / "server" / "v0.1.0"
+    rocks = tmp_path / "server" / "v0.2.0"
 
     packed = tt(tt_cmd, tmp_path, "wasm", "rock", "--out", str(rocks), env=env)
 
@@ -265,22 +277,21 @@ def test_rocks_of_a_release_serve_every_machine(tt_cmd, tmp_path, project, env):
         "manifest-5.3",
         "manifest-5.4",
         "tt-rocks-index.json",
-        "wasm-0.1.0-1.linux-aarch64.rock",
-        "wasm-0.1.0-1.linux-x86_64.rock",
-        "wasm-0.1.0-1.macosx-aarch64.rock",
+        "wasm-0.2.0-1.linux-aarch64.rock",
+        "wasm-0.2.0-1.linux-x86_64.rock",
+        "wasm-0.2.0-1.macosx-aarch64.rock",
     ]
 
     server, url = serve(functools.partial(QuietHandler, directory=str(rocks.parent)))
     redirect = type("ToServer", (Redirect,), {"target": url})
     front, front_url = serve(redirect)
     try:
-        registry = f"{front_url}/v0.1.0/"
+        registry = f"{front_url}/v0.2.0/"
         result = tt(
             tt_cmd,
             project,
             "wasm",
             "prepare",
-            "--no-tarawasm",
             "--rock-server",
             registry,
             env=env,
@@ -295,15 +306,9 @@ def test_rocks_of_a_release_serve_every_machine(tt_cmd, tmp_path, project, env):
 
         # The server publishes the index tt wasm rock wrote: the lock pins
         # the rock of every platform.
-        with (project / "app.manifest.lock").open("rb") as handle:
-            lock = tomllib.load(handle)
-        entry = next(
-            dep
-            for dep in lock["lock"]["products"]["default"]["dependencies"]
-            if dep["name"] == "wasm"
-        )
+        entry = locked_wasm(project)
         assert entry["artifacts"] == {
-            rock.name.removeprefix("wasm-0.1.0-1.").removesuffix(".rock"): "sha256:"
+            rock.name.removeprefix("wasm-0.2.0-1.").removesuffix(".rock"): "sha256:"
             + sha256_of(rock)
             for rock in rocks.glob("*.rock")
         }
@@ -333,7 +338,6 @@ def test_prepare_declares_the_rock_of_a_rock_index(tt_cmd, tmp_path, project, en
             project,
             "wasm",
             "prepare",
-            "--no-tarawasm",
             "--rock-server",
             registry,
             env=env,
@@ -342,13 +346,11 @@ def test_prepare_declares_the_rock_of_a_rock_index(tt_cmd, tmp_path, project, en
         assert f"rock:       from {registry}" in result.stdout
         assert not (project / ".tarantool" / "registry").exists()
 
-        with (project / "app.manifest.lock").open("rb") as handle:
-            lock = tomllib.load(handle)
-        entry = lock["lock"]["products"]["default"]["dependencies"][0]
+        entry = locked_wasm(project)
         assert entry["name"] == "wasm"
-        assert entry["version"] == "0.1.0-1"
+        assert entry["version"] == "0.2.0-1"
         assert entry["artifacts"] == {
-            rock_arch: f"sha256:{digest}" for rock_arch, digest in digests["0.1.0-1"].items()
+            rock_arch: f"sha256:{digest}" for rock_arch, digest in digests["0.2.0-1"].items()
         }
         assert sorted(entry["artifacts"]) == [
             "linux-aarch64",
@@ -362,17 +364,17 @@ def test_prepare_declares_the_rock_of_a_rock_index(tt_cmd, tmp_path, project, en
         assert installed_module(project) == MODULE
 
         status = tt(tt_cmd, project, "wasm", "status", env=env)
-        assert f"rock:       from {registry}" in status.stdout
-        assert "no wasm-" not in status.stderr
+        assert status.returncode == 0, status.stderr
+        assert f"wasm:       0.2.0 from {registry}" in status.stdout
 
         # A rock the server swaps for another is not installed.
-        rock = root / "releases" / "wasm-0.1.0-1" / f"wasm-0.1.0-1.{arch}.rock"
+        rock = root / "releases" / "wasm-0.2.0-1" / f"wasm-0.2.0-1.{arch}.rock"
         rock.write_bytes(rock.read_bytes() + b"tampered")
         shutil.rmtree(project / ".rocks")
 
         build = tt(tt_cmd, project, "package", "build", env=env)
         assert build.returncode != 0
         assert "checksum mismatch" in build.stderr
-        assert f"wasm-0.1.0-1.{arch}.rock" in build.stderr
+        assert f"wasm-0.2.0-1.{arch}.rock" in build.stderr
     finally:
         server.shutdown()
