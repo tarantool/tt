@@ -10,15 +10,15 @@ A tt module is a Go module compiled into tt. Its package exports a
 constructor, `func New(sdk.Services) []sdk.Mount`, that returns the commands
 it adds, or `func New(sdk.Services) sdk.Module`, that returns the build
 backends and the checks of the files of a package it adds as well. tt itself is the core with its **standard modules**: `builtin`,
-its own commands, and the modules of its repository the core's package
+its own commands, and the modules the core's package
 `standard` lists, `aeon`, `build`, `coredump`, `emmylua` and `wasm`. `build`
-has the build backends of tt: the core has none of its own. `wasm` has
-`tt wasm` and the check of the `.wasm` files of a package.
+provides general-purpose build backends. `wasm` provides the `tt wasm`
+commands, the `wasm` build backend and checks for `.wasm` files.
 
 A **distribution** of tt is the core and a set of modules built into one
 binary, described by `tt.manifest.toml`. It takes the standard modules of
-its core by default, at the commit of the core, and adds modules of its own;
-it can leave some standard modules out, or put a module of its own in the
+its core by default, using the versions the core pins. It can add modules of
+its own, leave some standard modules out, or put a module of its own in the
 place of one. It can present itself under another name and edition, choose
 an integrity provider, which
 [signs and checks packages](../how-to/sign-packages.md), and leave out tt's
