@@ -59,6 +59,7 @@ func TestCopyTtExecutableFollowsSymlink(t *testing.T) {
 	dir := t.TempDir()
 	target := filepath.Join(dir, "tt-real")
 	require.NoError(t, os.WriteFile(target, []byte("tt binary"), 0o755))
+
 	link := filepath.Join(dir, "tt-link")
 	require.NoError(t, os.Symlink(target, link))
 
@@ -69,6 +70,7 @@ func TestCopyTtExecutableFollowsSymlink(t *testing.T) {
 	info, err := os.Lstat(dst)
 	require.NoError(t, err)
 	assert.True(t, info.Mode().IsRegular(), "copied tt is not a regular file: %v", info.Mode())
+
 	content, err := os.ReadFile(dst)
 	require.NoError(t, err)
 	assert.Equal(t, "tt binary", string(content))
