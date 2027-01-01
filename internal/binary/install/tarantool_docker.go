@@ -59,15 +59,33 @@ func installTarantoolInDocker(tntVersion, artifactRoot string, installCtx Instal
 		return fmt.Errorf("failed to get tt executable path: %w", err)
 	}
 
-	err = cp.Copy(currentExecutable, filepath.Join(tmpDir, "tt"))
+	err = copyTtExecutable(currentExecutable, filepath.Join(tmpDir, "tt"))
 	if err != nil {
-		return fmt.Errorf("failed to copy tt executable: %w", err)
+		return err
 	}
 
 	dockerRunOptions := tarantoolDockerRunOptions(tmpDir, tntVersion, artifactRoot,
 		installCtx)
 
 	return docker.RunContainer(dockerRunOptions, os.Stdout)
+}
+
+// copyTtExecutable copies the tt executable into the build context. The path
+// may be a symlink (macOS returns the path it was run by), and a copied symlink
+// points at a host path that does not exist in the container, so it is resolved
+// first and the file itself is copied.
+func copyTtExecutable(executable, dst string) error {
+	resolved, err := filepath.EvalSymlinks(executable)
+	if err != nil {
+		return fmt.Errorf("failed to resolve tt executable path: %w", err)
+	}
+
+	err = cp.Copy(resolved, dst)
+	if err != nil {
+		return fmt.Errorf("failed to copy tt executable: %w", err)
+	}
+
+	return nil
 }
 
 // tarantoolDockerRunOptions mounts the selected scope's versions without sharing active links.
