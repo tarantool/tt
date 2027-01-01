@@ -53,6 +53,29 @@ func TestTarantoolDockerRunOptions(t *testing.T) {
 	})
 }
 
+// TestCopyTtExecutableFollowsSymlink checks that a tt executable reached through
+// a symlink is copied as a regular file, not as a link that dangles in the container.
+func TestCopyTtExecutableFollowsSymlink(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "tt-real")
+	require.NoError(t, os.WriteFile(target, []byte("tt binary"), 0o755))
+
+	link := filepath.Join(dir, "tt-link")
+	require.NoError(t, os.Symlink(target, link))
+
+	dst := filepath.Join(dir, "build-context", "tt")
+	require.NoError(t, os.MkdirAll(filepath.Dir(dst), 0o755))
+	require.NoError(t, copyTtExecutable(link, dst))
+
+	info, err := os.Lstat(dst)
+	require.NoError(t, err)
+	assert.True(t, info.Mode().IsRegular(), "copied tt is not a regular file: %v", info.Mode())
+
+	content, err := os.ReadFile(dst)
+	require.NoError(t, err)
+	assert.Equal(t, "tt binary", string(content))
+}
+
 // TestBuildDockerfile checks that the image gives the directories of the
 // build to the uid of the process, which the container runs as, whether the
 // user database knows the uid or not.
